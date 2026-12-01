@@ -71,7 +71,8 @@ Installing a newer build updates the app in place and keeps your layout.
 | Tap a folder | Open it; tap its name to rename (e.g. "Finance"). Long-press an app inside to remove it |
 | Long-press a folder | Move it, or *Ungroup* to put its apps back on the grid |
 | Long-press an **empty spot** on the home grid | Wallpaper & style (Pixel's app), Panel wallpaper photo, Home settings |
-| App panel › long-press › *Add to folder…* | Put an app straight into a folder, or start a new one |
+| App panel › long-press › *Add to folder…* | Put an app straight into a folder, or start a new one (a new folder appears on the home screen, even with just that one app) |
+| App panel › **Folders** | Your folders, listed under Recent; tap to open one there. Searching finds folders by name too |
 | Long-press an app without moving | Menu: remove, add to dock, app info, uninstall |
 | Long-press an app in the dock | Move up/down, remove, app info, uninstall |
 | ⚙️ at the bottom (or in the app panel) | Settings |

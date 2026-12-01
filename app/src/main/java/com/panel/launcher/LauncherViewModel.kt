@@ -788,16 +788,22 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         if (wasAt >= 0) slots[wasAt] = EMPTY_SLOT
         // Leave any other folder it was in.
         var map = folders.mapValues { (_, f) -> if (appKey in f.apps) f.copy(apps = f.apps - appKey) else f }
+        // The folder the app left may now need tidying; the one it joined (even with just this
+        // one app) is kept.
+        val left = folders.values.firstOrNull { appKey in it.apps }?.id
+        val target: String
         if (folderId != null && map[folderId] != null) {
             val f = map.getValue(folderId)
             map = map + (folderId to f.copy(apps = f.apps + appKey))
+            target = folderId
         } else {
             val id = System.currentTimeMillis().toString(36)
             map = map + (id to com.panel.launcher.data.Folder(id, newName, listOf(appKey)))
             if (wasAt >= 0) slots[wasAt] = FOLDER_PREFIX + id else placeInFirstGap(slots, FOLDER_PREFIX + id)
+            target = id
         }
         saveFolders(map)
-        prefs.favorites = trimSlots(cleanupFolders(slots))
+        prefs.favorites = trimSlots(cleanupFolders(slots, dissolveSingles = setOfNotNull(left).minus(target)))
     }
 
     fun removeFromFolder(folderId: String, appKey: String, backToHome: Boolean = true) {
@@ -805,7 +811,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         saveFolders(folders + (folderId to f.copy(apps = f.apps - appKey)))
         val slots = prefs.favorites.toMutableList()
         if (backToHome) placeInFirstGap(slots, appKey)
-        prefs.favorites = trimSlots(cleanupFolders(slots))
+        prefs.favorites = trimSlots(cleanupFolders(slots, dissolveSingles = setOf(folderId)))
     }
 
     fun renameFolder(folderId: String, name: String) {
@@ -826,12 +832,17 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A folder with one app becomes that app; an empty one disappears. */
-    private fun cleanupFolders(slots: MutableList<String>): MutableList<String> {
+    /**
+     * Empty folders disappear. A folder in [dissolveSingles] that's down to one app (because apps
+     * were taken out of it) turns back into that app, like the Pixel launcher. A folder you made
+     * with a single app stays a folder.
+     */
+    private fun cleanupFolders(slots: MutableList<String>, dissolveSingles: Set<String> = emptySet()): MutableList<String> {
         var map = folders
         for (i in slots.indices) {
             val f = folderOf(slots[i]) ?: continue
             val apps = f.apps.filter { it in appsByKey }
-            if (apps.size <= 1) {
+            if (apps.isEmpty() || (apps.size == 1 && f.id in dissolveSingles)) {
                 slots[i] = apps.firstOrNull() ?: EMPTY_SLOT
                 map = map - f.id
             }

@@ -509,16 +509,18 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
             }
             } // end of zooming home layer
 
-            FolderOverlay(vm, openFolder) { openFolder = null }
-
             Sidebar(
                 progress = { panel.value }, vm = vm, focusSearch = focusSearch,
-                blur = { menuT },
+                blur = { maxOf(menuT, folderT) },
                 onAddToFolder = { folderPickFor = it },
+                onOpenFolder = { openFolder = it },
                 drag = panelDragModifier,
                 onClose = closePanel,
                 onSettings = { settings = true },
             )
+
+            // Above the app panel, so folders opened from the panel appear on top of it.
+            FolderOverlay(vm, openFolder) { openFolder = null }
 
             SettingsScreen(
                 visible = settings, vm = vm,

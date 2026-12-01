@@ -50,6 +50,7 @@ import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material.icons.outlined.Settings
@@ -106,6 +107,8 @@ private sealed interface SideRow {
     data class Header(val letter: String) : SideRow
     data class App(val app: AppEntry) : SideRow
     data object Recents : SideRow
+    data class Label(val text: String) : SideRow
+    data class FolderRow(val folder: com.panel.launcher.data.Folder) : SideRow
 }
 
 private fun letterOf(label: String): String {
@@ -125,6 +128,7 @@ fun BoxScope.Sidebar(
     /** 0…1: blurs the panel while a long-press menu / app sheet is open on top of it. */
     blur: () -> Float,
     onAddToFolder: (AppEntry) -> Unit,
+    onOpenFolder: (String) -> Unit,
     drag: Modifier,
     onClose: () -> Unit,
     onSettings: () -> Unit,
@@ -154,7 +158,7 @@ fun BoxScope.Sidebar(
             }
             .then(drag),
     ) {
-        SidebarContent(vm, left, shown, focusSearch, onAddToFolder, onClose, onSettings)
+        SidebarContent(vm, left, shown, focusSearch, onAddToFolder, onOpenFolder, onClose, onSettings)
     }
 }
 
@@ -166,6 +170,7 @@ private fun SidebarContent(
     visible: Boolean,
     focusSearch: Boolean,
     onAddToFolder: (AppEntry) -> Unit,
+    onOpenFolder: (String) -> Unit,
     onClose: () -> Unit,
     onSettings: () -> Unit,
 ) {
@@ -188,14 +193,22 @@ private fun SidebarContent(
         if (!visible) { query = ""; focus.clearFocus() }
     }
 
-    val rows: List<SideRow> = remember(vm.apps, query, vm.prefs.showRecents, vm.prefs.recentApps) {
+    val rows: List<SideRow> = remember(vm.apps, query, vm.prefs.showRecents, vm.prefs.recentApps, vm.folders) {
         val q = query.trim()
         if (q.isNotEmpty()) {
-            vm.apps.filter { it.label.contains(q, ignoreCase = true) }
-                .sortedBy { !it.label.startsWith(q, ignoreCase = true) }
-                .map { SideRow.App(it) }
+            // Folders whose name matches come first, then apps.
+            vm.folders.values.filter { it.name.contains(q, ignoreCase = true) && vm.folderApps(it).isNotEmpty() }
+                .map { SideRow.FolderRow(it) } +
+                vm.apps.filter { it.label.contains(q, ignoreCase = true) }
+                    .sortedBy { !it.label.startsWith(q, ignoreCase = true) }
+                    .map { SideRow.App(it) }
         } else buildList {
             if (vm.prefs.showRecents && vm.recentApps(5).isNotEmpty()) add(SideRow.Recents)
+            val folders = vm.folders.values.filter { vm.folderApps(it).isNotEmpty() }.sortedBy { it.name.lowercase() }
+            if (folders.isNotEmpty()) {
+                add(SideRow.Label("Folders"))
+                folders.forEach { add(SideRow.FolderRow(it)) }
+            }
             var last = ""
             vm.apps.forEach { app ->
                 val l = letterOf(app.label)
@@ -255,7 +268,11 @@ private fun SidebarContent(
                     cursorBrush = SolidColor(Color(0xFF0A84FF)),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = {
-                        (rows.firstOrNull { it is SideRow.App } as? SideRow.App)?.let { open(it.app) }
+                        when (val first = rows.firstOrNull { it is SideRow.App || it is SideRow.FolderRow }) {
+                            is SideRow.App -> open(first.app)
+                            is SideRow.FolderRow -> onOpenFolder(first.folder.id)
+                            else -> {}
+                        }
                     }),
                     modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
                 )
@@ -270,6 +287,8 @@ private fun SidebarContent(
                             is SideRow.Header -> "h_" + r.letter
                             is SideRow.App -> r.app.key
                             SideRow.Recents -> "recents"
+                            is SideRow.Label -> "l_" + r.text
+                            is SideRow.FolderRow -> "f_" + r.folder.id
                         }
                     }) { _, r ->
                         when (r) {
@@ -279,6 +298,11 @@ private fun SidebarContent(
                             )
                             is SideRow.App -> SidebarApp(vm, r.app, onAddToFolder) { open(r.app) }
                             SideRow.Recents -> RecentRow(vm) { open(it) }
+                            is SideRow.Label -> Text(
+                                r.text, color = Color.White.copy(alpha = 0.45f), fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(start = 8.dp, top = 16.dp, bottom = 2.dp),
+                            )
+                            is SideRow.FolderRow -> SidebarFolder(vm, r.folder) { onOpenFolder(r.folder.id) }
                         }
                     }
                     item { Spacer(Modifier.height(16.dp)) }
@@ -397,6 +421,45 @@ private fun SidebarApp(vm: LauncherViewModel, app: AppEntry, onAddToFolder: (App
                 },
             ),
     )
+}
+
+/** A folder in the app panel: its tile, name and how many apps it holds. Tap to open. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SidebarFolder(vm: LauncherViewModel, folder: com.panel.launcher.data.Folder, onOpen: () -> Unit) {
+    val menus = LocalContextMenu.current
+    val haptics = LocalHapticFeedback.current
+    val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val count = vm.folderApps(folder).size
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { coords[0] = it }
+            .clip(RoundedCornerShape(14.dp))
+            .combinedClickable(
+                onClick = onOpen,
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    coords[0]?.let { c ->
+                        menus.show(c.boundsInWindow(), listOf(
+                            MenuAction("Open", Icons.Outlined.FolderOpen) { onOpen() },
+                            MenuAction("Ungroup", Icons.Outlined.RemoveCircleOutline) { vm.dissolveFolder(folder.id) },
+                        ))
+                    }
+                },
+            )
+            .padding(horizontal = 2.dp, vertical = 1.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalTiles provides paletteFor(com.panel.launcher.data.TileStyle.GLASS, false)) {
+            FolderVisual(vm, folder, 44.dp, showLabel = false)
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(folder.name, color = Color.White, fontSize = 16.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (count == 1) "1 app" else "$count apps", color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp)
+        }
+    }
 }
 
 /** The last few apps opened through Panel. */
