@@ -475,6 +475,20 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         else launchTick++
     }
 
+    /** Google Lens, straight to the camera (as other launchers' Lens shortcut does). */
+    fun openLens(context: Context) {
+        val tries = listOf(
+            android.content.Intent()
+                .setClassName(googleApp, "com.google.android.apps.search.lens.LensExportedActivity")
+                .putExtra("LensHomescreenShortcut", true),
+            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("googleapp://lens"))
+                .setPackage(googleApp),
+            ctx.packageManager.getLaunchIntentForPackage("com.google.ar.lens"),
+        ).filterNotNull()
+        if (tries.none { start(context, it) }) toast("Google Lens isn't available — install or update the Google app")
+        else launchTick++
+    }
+
     fun openVoiceSearch(context: Context) {
         val tries = listOf(
             android.content.Intent(android.speech.RecognizerIntent.ACTION_WEB_SEARCH).setPackage(googleApp),

@@ -53,7 +53,7 @@ import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.outlined.Widgets
-import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.CenterFocusWeak
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.layout.boundsInWindow
@@ -807,9 +807,9 @@ private fun SearchBar(
             }
             if (google) {
                 Box(
-                    Modifier.size(42.dp).clip(CircleShape).clickable { vm.openVoiceSearch(ctx) },
+                    Modifier.size(42.dp).clip(CircleShape).clickable { vm.openLens(ctx) },
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Outlined.Mic, "Voice search", tint = p.subtle, modifier = Modifier.size(21.dp)) }
+                ) { Icon(Icons.Outlined.CenterFocusWeak, "Google Lens", tint = p.subtle, modifier = Modifier.size(21.dp)) }
             }
             Box(
                 Modifier.size(42.dp).clip(CircleShape).clickable(onClick = onApps),
