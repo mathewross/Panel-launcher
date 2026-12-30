@@ -188,6 +188,13 @@ private fun SettingsBody(
         Divider()
         SwitchRow("Always portrait", p.lockPortrait) { p.lockPortrait = it }
         Divider()
+        ChoiceRow(
+            "Double-tap empty space",
+            listOf("Nothing" to "none", "Torch" to "torch", "Google" to "google", "Lens" to "lens",
+                "Apps" to "apps", "Notifications" to "notifications", "Agenda" to "agenda"),
+            p.doubleTapAction,
+        ) { p.doubleTapAction = it }
+        Divider()
         SwitchRow("Swipe down for notifications", p.swipeDownShade) { p.swipeDownShade = it }
         Divider()
         SwitchRow("Swipe up for app panel", p.swipeUpPanel) { p.swipeUpPanel = it }
@@ -538,6 +545,27 @@ private fun SettingsBody(
         ActionRow("Open Android app settings", "Change or revoke Panel's permissions", null) {
             vm.start(ctx, Intent(SystemSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
         }
+    }
+
+    Group("Backup") {
+        val activity = ctx as? android.app.Activity
+        val saver = androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
+        ) { uri -> uri?.let { vm.exportSettings(ctx, it) } }
+        val opener = androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+        ) { uri -> if (uri != null && activity != null) vm.importSettings(activity, uri) }
+        ActionRow("Back up to a file", "Your layout, folders, dock and every setting", Blue) {
+            saver.launch("panel-backup-${java.time.LocalDate.now()}.json")
+        }
+        Divider()
+        ActionRow("Restore from a file", "Replaces your current setup, then restarts Panel", Blue) {
+            opener.launch(arrayOf("application/json", "text/plain", "*/*"))
+        }
+        Text(
+            "Widgets aren't included; add them again after restoring.",
+            color = Subtle, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+        )
     }
 
     Group("Privacy") {

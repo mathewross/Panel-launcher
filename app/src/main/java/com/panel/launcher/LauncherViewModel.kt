@@ -502,6 +502,55 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         start(context, android.content.Intent(android.provider.Settings.ACTION_SETTINGS))
     }
 
+    // ---------- Torch ----------
+
+    var torchOn by mutableStateOf(false); private set
+    private val torchCallback = object : android.hardware.camera2.CameraManager.TorchCallback() {
+        override fun onTorchModeChanged(cameraId: String, enabled: Boolean) { torchOn = enabled }
+    }
+    private var torchListening = false
+
+    /** Torch on/off. No permission is needed for the flashlight. */
+    fun toggleTorch() {
+        val cm = ctx.getSystemService(android.hardware.camera2.CameraManager::class.java) ?: return
+        if (!torchListening) {
+            torchListening = true
+            runCatching { cm.registerTorchCallback(torchCallback, android.os.Handler(android.os.Looper.getMainLooper())) }
+        }
+        val id = runCatching {
+            cm.cameraIdList.firstOrNull { id ->
+                val c = cm.getCameraCharacteristics(id)
+                c.get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true &&
+                    c.get(android.hardware.camera2.CameraCharacteristics.LENS_FACING) ==
+                    android.hardware.camera2.CameraCharacteristics.LENS_FACING_BACK
+            }
+        }.getOrNull() ?: run { toast("No torch on this phone"); return }
+        runCatching { cm.setTorchMode(id, !torchOn) }.onSuccess { torchOn = !torchOn }
+    }
+
+    // ---------- Backup & restore ----------
+
+    fun exportSettings(context: Context, uri: android.net.Uri) {
+        runCatching {
+            context.contentResolver.openOutputStream(uri)?.use { it.write(prefs.exportJson().toByteArray()) }
+        }.onSuccess { toast("Panel backed up") }.onFailure { toast("Couldn't save the backup") }
+    }
+
+    /** Restores a backup, then restarts Panel so everything picks it up. */
+    fun importSettings(activity: android.app.Activity, uri: android.net.Uri) {
+        val json = runCatching {
+            activity.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
+        }.getOrNull()
+        if (json == null || !prefs.importJson(json)) { toast("That isn't a Panel backup"); return }
+        toast("Restored — restarting Panel")
+        activity.packageManager.getLaunchIntentForPackage(activity.packageName)?.let {
+            it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            activity.startActivity(it)
+        }
+        activity.finish()
+        Runtime.getRuntime().exit(0)
+    }
+
     fun openMusicApp() {
         val pkg = nowPlaying?.packageName ?: return
         apps.firstOrNull { it.packageName == pkg }?.let { launch(it) }

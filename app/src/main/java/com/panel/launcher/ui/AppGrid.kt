@@ -76,6 +76,7 @@ fun FreeAppGrid(
     iconSize: Dp,
     onOpenFolder: (String) -> Unit,
     emptySpaceMenu: () -> List<MenuAction> = { emptyList() },
+    onEmptyDoubleTap: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -93,6 +94,8 @@ fun FreeAppGrid(
     val menus = LocalContextMenu.current
     val sheet = LocalAppSheet.current
     val gridCoords = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val lastEmptyTap = remember { longArrayOf(0L) }
+    val onDoubleTap by rememberUpdatedState(onEmptyDoubleTap)
     var pressedKey by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(saved) { if (draggingKey == null) slots = saved }
 
@@ -145,6 +148,14 @@ fun FreeAppGrid(
                                 result
                             }
                             if (key == null) {
+                                // Empty cell: double-tap runs your chosen action.
+                                if (outcome == TAP) {
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastEmptyTap[0] < viewConfiguration.doubleTapTimeoutMillis) {
+                                        lastEmptyTap[0] = 0L
+                                        onDoubleTap()
+                                    } else lastEmptyTap[0] = now
+                                }
                                 // Empty cell: long-press shows the Pixel-style home menu.
                                 if (outcome == null && from >= 0) {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)

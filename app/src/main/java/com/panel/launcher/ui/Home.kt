@@ -461,6 +461,16 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
                                 vm, onOpenSidebar = { openPanel(false) }, onOpenFolder = { openFolder = it },
                                 onOpenSettings = { settings = true },
                                 onOpenWidgets = { widgetPicker = true },
+                                onDoubleTap = {
+                                    when (vm.prefs.doubleTapAction) {
+                                        "torch" -> vm.toggleTorch()
+                                        "google" -> vm.openGoogleSearch(ctx)
+                                        "lens" -> vm.openLens(ctx)
+                                        "apps" -> openPanel(false)
+                                        "notifications" -> vm.expandNotifications()
+                                        "agenda" -> agenda = true
+                                    }
+                                },
                                 onPickPanelWallpaper = {
                                     wallpaperPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                 },
@@ -583,6 +593,7 @@ private fun FavoritesGrid(
     onOpenFolder: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenWidgets: () -> Unit,
+    onDoubleTap: () -> Unit,
     onPickPanelWallpaper: () -> Unit,
     modifier: Modifier,
 ) {
@@ -593,6 +604,7 @@ private fun FavoritesGrid(
         FreeAppGrid(
             vm = vm, columns = cols, onOpenFolder = onOpenFolder,
             iconSize = iconSizeFor(cols, vm.prefs.dockPosition != DockPosition.BOTTOM) * (vm.prefs.iconScale / 100f),
+            onEmptyDoubleTap = onDoubleTap,
             emptySpaceMenu = {
                 listOf(
                     MenuAction("Wallpaper & style", Icons.Outlined.Wallpaper) {

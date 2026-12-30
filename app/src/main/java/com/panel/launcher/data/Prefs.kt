@@ -48,6 +48,9 @@ class Prefs(context: Context) {
 
     var initialized by bool("initialized", false)
 
+    /** Double-tap on empty home space: none | torch | google | lens | apps | notifications | agenda */
+    var doubleTapAction by string("double_tap_action", "none")
+
     // Home layout
     var favorites: List<String> by list("favorites")
     var dock: List<String> by list("dock")
@@ -141,6 +144,45 @@ class Prefs(context: Context) {
     var headerStyle: HeaderStyle
         get() = runCatching { HeaderStyle.valueOf(headerStyleName) }.getOrDefault(HeaderStyle.BOXES)
         set(v) { headerStyleName = v.name }
+
+    /** Everything Panel remembers, as JSON, for "Back up to a file". Widgets aren't included
+     *  (they belong to this install and must be added again). */
+    fun exportJson(): String {
+        val o = org.json.JSONObject()
+        sp.all.forEach { (k, v) ->
+            if (k in setOf("widgets", "bottom_widget_id", "weather_cache", "weather_attempt")) return@forEach
+            val entry = org.json.JSONObject()
+            when (v) {
+                is Boolean -> entry.put("t", "b").put("v", v)
+                is Int -> entry.put("t", "i").put("v", v)
+                is Long -> entry.put("t", "l").put("v", v)
+                is Float -> entry.put("t", "f").put("v", v.toDouble())
+                is String -> entry.put("t", "s").put("v", v)
+                else -> return@forEach
+            }
+            o.put(k, entry)
+        }
+        return org.json.JSONObject().put("panel_backup", 1).put("prefs", o).toString(2)
+    }
+
+    /** Replaces Panel's settings with a backup. Returns false if the file isn't a Panel backup. */
+    fun importJson(json: String): Boolean = runCatching {
+        val root = org.json.JSONObject(json)
+        if (!root.has("panel_backup")) return false
+        val o = root.getJSONObject("prefs")
+        val e = sp.edit()
+        o.keys().forEach { k ->
+            val entry = o.getJSONObject(k)
+            when (entry.getString("t")) {
+                "b" -> e.putBoolean(k, entry.getBoolean("v"))
+                "i" -> e.putInt(k, entry.getInt("v"))
+                "l" -> e.putLong(k, entry.getLong("v"))
+                "f" -> e.putFloat(k, entry.getDouble("v").toFloat())
+                "s" -> e.putString(k, entry.getString("v"))
+            }
+        }
+        e.commit()
+    }.getOrDefault(false)
 
     var dockPosition: DockPosition
         get() = runCatching { DockPosition.valueOf(dockPositionName) }.getOrDefault(DockPosition.RIGHT)
