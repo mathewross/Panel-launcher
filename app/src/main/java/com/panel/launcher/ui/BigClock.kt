@@ -81,7 +81,7 @@ fun BigClock(vm: LauncherViewModel, a: HeaderActions, modifier: Modifier = Modif
             Fmt.pattern(now, "EEE d MMM"), style = info, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = a.calendar).padding(horizontal = 6.dp),
         )
-        Text(
+        RollingText(
             Fmt.time(ctx, now),
             style = TextStyle(
                 color = color,
@@ -93,8 +93,6 @@ fun BigClock(vm: LauncherViewModel, a: HeaderActions, modifier: Modifier = Modif
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
                 lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
             ),
-            maxLines = 1,
-            softWrap = false,
             modifier = Modifier
                 .stretchY(p.clockStretch / 100f)
                 .clickable(onClick = a.clock),

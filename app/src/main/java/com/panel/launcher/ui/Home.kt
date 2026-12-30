@@ -237,6 +237,14 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
         alpha = (0.4f + 0.6f * e).coerceIn(0f, 1f)
     }
 
+    // ---- Tilt parallax (motion sensor, only while home is showing) ----
+    val motion = vm.prefs.motionEffects
+    val tilt: () -> androidx.compose.ui.geometry.Offset = {
+        if (motion) vm.tiltSensor.tilt.value else androidx.compose.ui.geometry.Offset.Zero
+    }
+    val parallaxPx = with(density) { 18.dp.toPx() }
+    val parallaxScale = if (motion) 1.08f else 1f
+
     // ---- Depth: the home screen blurs and sinks back while the panel, a folder or a menu is open. ----
     val menuController = remember { ContextMenuController() }
     val folderT by animateFloatAsState(if (openFolder != null) 1f else 0f, tween(280), label = "folderDepth")
@@ -373,6 +381,8 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
         LocalWallpaperText provides if (light) TextOnLightWallpaper else TextOnDarkWallpaper,
         LocalIconBounds provides { key, rect -> vm.iconBounds[key] = rect },
         LocalGlass provides vm.glass,
+        LocalTilt provides tilt,
+        LocalRollingDigits provides vm.prefs.rollingDigits,
         LocalGlassFrost provides vm.prefs.glassFrost / 100f,
         LocalBadges provides { app -> vm.badgeFor(app) },
         LocalAppSheet provides { app -> { AppSheetExtras(vm, app) } },
@@ -395,12 +405,25 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
                         // The wallpaper moves a little with the home zoom (never smaller than the
                         // screen, so nothing shows round its edges) and blurs behind overlays.
                         val d = depth()
-                        val s = maxOf(1f, 1f + (homeScale.value - 1f) * 0.35f) * (1f + 0.04f * d)
+                        // Tilt parallax: the photo shifts behind the icons as you tilt the phone.
+                        val tl = tilt()
+                        translationX = -tl.x * parallaxPx
+                        translationY = tl.y * parallaxPx
+                        val s = maxOf(1f, 1f + (homeScale.value - 1f) * 0.35f) * (1f + 0.04f * d) * parallaxScale
                         scaleX = s; scaleY = s
                         renderEffect = if (android.os.Build.VERSION.SDK_INT >= 31 && d > 0.01f) {
                             androidx.compose.ui.graphics.BlurEffect(blurPx * d, blurPx * d, androidx.compose.ui.graphics.TileMode.Clamp)
                         } else null
                     },
+                )
+            }
+            // Live weather over the wallpaper (rain, snow, fog, storms), behind everything you touch.
+            val weatherNow = vm.weather
+            if (vm.prefs.liveWeather && weatherNow != null) {
+                WeatherEffects(
+                    weatherNow.code, active = vm.visible && !settings,
+                    tint = if (light) Color(0xFF3A4A5A) else Color.White,
+                    modifier = Modifier.graphicsLayer { alpha = homeAlpha.value },
                 )
             }
             Box(
@@ -417,13 +440,24 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
                         .fillMaxWidth()
                         .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
                         .padding(top = 14.dp)
-                        .onSizeChanged { clockHeight = it.height },
+                        .onSizeChanged { clockHeight = it.height }
+                        // The clock floats at a different depth from the photo and its subject.
+                        .graphicsLayer { val tl = tilt(); translationX = -tl.x * parallaxPx * 0.35f; translationY = tl.y * parallaxPx * 0.35f },
                 )
             }
             // Layer 3: the photo's subject, cut out and drawn over the clock (depth effect).
             val subject = vm.wallpaperSubject
             if (bigClock && vm.prefs.depthEffect && subject != null && vm.wallpaper != null) {
-                Image(subject, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                Image(
+                    subject, null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                        // Moves exactly with the photo, so the cut-out stays lined up.
+                        val tl = tilt()
+                        translationX = -tl.x * parallaxPx
+                        translationY = tl.y * parallaxPx
+                        scaleX = parallaxScale; scaleY = parallaxScale
+                    },
+                )
             }
             // Layer 4: everything you touch.
             Column(

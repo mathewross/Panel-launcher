@@ -92,6 +92,10 @@ class Prefs(context: Context) {
     var hideStatusBar by bool("hide_status_bar", false)
     var lockPortrait by bool("lock_portrait", true)
     var pixelFont by bool("pixel_font", true)
+    var motionEffects by bool("motion_effects", true)   // tilt parallax + glass sheen
+    var rollingDigits by bool("rolling_digits", true)
+    var liveWeather by bool("live_weather", true)
+    var glanceGreeting by bool("glance_greeting", true)
     var glassFrost by int("glass_frost", 0) // 0 clear … 100 frosted (boxes, dock, pills)
     var iconStyle by string("icon_style", "original") // original | themed | pack
     var iconPack by string("icon_pack", "")

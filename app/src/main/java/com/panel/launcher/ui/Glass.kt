@@ -46,6 +46,7 @@ val LocalGlass = staticCompositionLocalOf<ImageBitmap?> { null }
  */
 fun Modifier.glass(shape: Shape, palette: TilePalette, frost: Float = -1f): Modifier = composed {
     val src = LocalGlass.current
+    val tilt = LocalTilt.current
     // Extra frosting on top of the blur: white on light wallpapers, dark grey on dark ones.
     // Keeps text readable over busy or high-contrast photos. -1 = use the Settings slider.
     val f = (if (frost >= 0f) frost else LocalGlassFrost.current).coerceIn(0f, 1f)
@@ -89,6 +90,22 @@ fun Modifier.glass(shape: Shape, palette: TilePalette, frost: Float = -1f): Modi
                         if (f > 0f) drawRect(frostColor)
                     }
                     drawRect(highlight)
+                }
+                // A soft sheen that slides across the glass as you tilt the phone.
+                val t = tilt()
+                if (t != Offset.Zero) {
+                    val cx = size.width * (0.5f + 0.6f * t.x)
+                    val band = size.width * 0.45f
+                    clipPath(path) {
+                        drawRect(
+                            Brush.linearGradient(
+                                0f to Color.Transparent,
+                                0.5f to Color.White.copy(alpha = 0.16f + 0.08f * kotlin.math.abs(t.y)),
+                                1f to Color.Transparent,
+                                start = Offset(cx - band, 0f), end = Offset(cx + band * 0.4f, size.height),
+                            ),
+                        )
+                    }
                 }
                 drawOutline(outline, palette.border, style = Stroke(1.dp.toPx()))
             }

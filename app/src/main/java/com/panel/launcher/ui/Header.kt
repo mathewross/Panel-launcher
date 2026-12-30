@@ -146,10 +146,7 @@ private fun FolioBox(
                     label.uppercase(), color = p.subtle, fontSize = 11.sp, letterSpacing = 0.8.sp,
                     fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    value, style = numberStyle, color = p.fg, fontSize = big,
-                    maxLines = 1, softWrap = false, lineHeight = big,
-                )
+                RollingText(value, numberStyle.copy(color = p.fg, fontSize = big, lineHeight = big))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(subtitle, color = p.subtle, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false))
@@ -248,6 +245,14 @@ private fun GlanceHeader(vm: LauncherViewModel, a: HeaderActions, modifier: Modi
     ) {
         // The clock may use free space above the side dock (left-aligned only), and otherwise
         // shrinks so it's never cut off, whatever size or font is chosen.
+        if (p.glanceGreeting) {
+            val hour = java.time.LocalTime.now().hour
+            Text(
+                when (hour) { in 5..11 -> "Good morning"; in 12..17 -> "Good afternoon"; in 18..22 -> "Good evening"; else -> "Good night" },
+                style = sub, fontSize = 17.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(start = 4.dp, bottom = 0.dp),
+            )
+        }
         val extra = if (centered) 0.dp else clockExtra
         val measurer = rememberTextMeasurer()
         val time = Fmt.time(ctx, now)
@@ -265,10 +270,12 @@ private fun GlanceHeader(vm: LauncherViewModel, a: HeaderActions, modifier: Modi
                 fs -= 2f
             }
             val extraPx = with(LocalDensity.current) { extra.roundToPx() }
-            Text(
+            RollingText(
                 time,
-                style = WallpaperText, fontSize = fs.sp, fontFamily = family, fontWeight = weight,
-                letterSpacing = (-0.035f * fs).sp, lineHeight = (fs * 1.05f).sp, maxLines = 1, softWrap = false,
+                WallpaperText.copy(
+                    fontSize = fs.sp, fontFamily = family, fontWeight = weight,
+                    letterSpacing = (-0.035f * fs).sp, lineHeight = (fs * 1.05f).sp,
+                ),
                 modifier = Modifier
                     .align(if (centered) Alignment.Center else Alignment.CenterStart)
                     .layout { m, c ->

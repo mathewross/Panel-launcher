@@ -105,6 +105,21 @@ of app panel*). It counts launches made through Panel, so no usage-access permis
 - Weather units, city (or device location), and which app the weather box opens.
 - Which apps the clock and calendar open (defaults to the system ones).
 
+### Panel 2.0 extras
+
+- **Universal search** (app panel): apps, folders, a **calculator** (`12*7.5`, `15%`,
+  `(3+4)^2`; tap to copy), **settings shortcuts** ("wifi", "battery", "bluetooth"…), and
+  "Search Google / Play Store for…". Enter opens the top match or searches Google.
+- **Smart suggestions**: learns which apps you open at which times of day (on the phone) and
+  shows *Suggested for now* at the top of the app panel.
+- **Rename and hide apps** from the long-press menu; hidden apps are listed in Settings.
+- **Double-tap empty space**: torch, Google, Lens, apps, notifications or agenda.
+- **Back up and restore** everything to a file (Settings › Backup).
+- **Rolling clock digits**, **tilt parallax** (your Panel wallpaper shifts, the big clock floats
+  between the photo and its cut-out, light glints across the glass), **live weather** (rain,
+  snow, fog, storms over the wallpaper), an app panel **cascade**, and a Glance **greeting**.
+  All can be turned off in Settings.
+
 ### Look & feel
 
 - **Frosted glass**: boxes, dock, folders and the bottom bar blur the wallpaper behind them.

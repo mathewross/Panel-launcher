@@ -598,6 +598,8 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     fun onResume() {
         refreshStatus()
         resumed = true
+        visible = true
+        if (prefs.motionEffects) tiltSensor.start() else tiltSensor.stop()
         resumeTick++
         now = System.currentTimeMillis()
         media.refreshMode()
@@ -1038,7 +1040,16 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     /** Bumped whenever Panel goes into the background (an app opened, etc.). */
     var pauseTick by mutableStateOf(0); private set
 
-    fun onPause() { resumed = false; pauseTick++ }
+    /** Whether the home screen is showing (drives live effects, which pause otherwise). */
+    var visible by mutableStateOf(false); private set
+
+    val tiltSensor = com.panel.launcher.data.TiltSensor(app)
+
+    fun onPause() {
+        resumed = false; pauseTick++
+        visible = false
+        tiltSensor.stop()
+    }
 
     fun launch(app: AppEntry) {
         val bounds = iconBounds[app.key]

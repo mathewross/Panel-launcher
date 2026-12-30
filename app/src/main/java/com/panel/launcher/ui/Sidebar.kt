@@ -250,6 +250,15 @@ private fun SidebarContent(
     val shape = if (left) RoundedCornerShape(topEnd = 32.dp, bottomEnd = 32.dp)
     else RoundedCornerShape(topStart = 32.dp, bottomStart = 32.dp)
     var activeLetter by remember { mutableStateOf<String?>(null) }
+    // Cascade: the first rows slide in one after another each time the panel opens.
+    val cascade = remember { androidx.compose.animation.core.Animatable(1f) }
+    LaunchedEffect(visible) {
+        if (visible) {
+            cascade.snapTo(0f)
+            cascade.animateTo(1f, androidx.compose.animation.core.tween(520, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        }
+    }
+    val cascadeShift = with(density) { 56.dp.toPx() } * (if (left) -1f else 1f)
 
     Column(
         Modifier
@@ -314,7 +323,14 @@ private fun SidebarContent(
                             is SideRow.Setting -> "s_" + r.shortcut.label
                             is SideRow.Web -> "w_" + r.play
                         }
-                    }) { _, r ->
+                    }) { index, r ->
+                        Box(
+                            if (index < 14) Modifier.graphicsLayer {
+                                val e = ((cascade.value * 1.7f) - index * 0.07f).coerceIn(0f, 1f)
+                                translationX = (1f - e) * cascadeShift
+                                alpha = e
+                            } else Modifier,
+                        ) {
                         when (r) {
                             is SideRow.Header -> Text(
                                 r.letter, color = Color.White.copy(alpha = 0.45f), fontSize = 13.sp, fontWeight = FontWeight.Bold,
@@ -342,6 +358,7 @@ private fun SidebarContent(
                                     vm.searchGoogleFor(ctx, r.query); onClose()
                                 }
                             }
+                        }
                         }
                     }
                     item { Spacer(Modifier.height(16.dp)) }

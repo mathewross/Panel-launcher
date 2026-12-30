@@ -217,6 +217,16 @@ private fun SettingsBody(
     Group("Look") {
         SwitchRow("Pixel font (Google Sans)", p.pixelFont) { p.pixelFont = it }
         Divider()
+        SwitchRow("Tilt effects", p.motionEffects) { p.motionEffects = it; if (it) vm.tiltSensor.start() else vm.tiltSensor.stop() }
+        Text(
+            "Your Panel wallpaper shifts behind the icons and light glints across the glass as you tilt the phone.",
+            color = Subtle, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+        )
+        Divider()
+        SwitchRow("Rolling clock digits", p.rollingDigits) { p.rollingDigits = it }
+        Divider()
+        SwitchRow("Live weather effects", p.liveWeather) { p.liveWeather = it }
+        Divider()
         SliderRow("Frosted glass", p.glassFrost, 0..100, if (p.glassFrost == 0) "Clear" else "${p.glassFrost}%") { p.glassFrost = it }
         Text(
             "Makes the boxes, dock and pills more frosted so text stays readable over busy photos. " +
@@ -329,6 +339,8 @@ private fun SettingsBody(
             ChoiceRow("Alignment", listOf("Left" to "start", "Centre" to "center"), p.glanceAlign) { p.glanceAlign = it }
             Divider()
             ChoiceRow("Events shown", listOf("0" to 0, "1" to 1, "2" to 2, "3" to 3), p.glanceEvents) { p.glanceEvents = it }
+            Divider()
+            SwitchRow("Greeting", p.glanceGreeting) { p.glanceGreeting = it }
             Divider()
             SwitchRow("Show date", p.glanceShowDate) { p.glanceShowDate = it }
             Divider()
