@@ -102,6 +102,12 @@ class Prefs(context: Context) {
     var boxNumberWeight by int("box_number_weight", 500) // 300 light … 900 black
     var boxNumberFont by string("box_number_font", "default")
     var recentApps: List<String> by list("recent_apps") // most recent first, launched via Panel
+    var smartSuggestions by bool("smart_suggestions", true)
+    /** Launch counts per hour of day, as JSON { appKey: [24 counts] } (launches through Panel only). */
+    var launchStats by string("launch_stats", "{}")
+    var hiddenApps: List<String> by list("hidden_apps")
+    /** Your own names for apps, as JSON { appKey: "Name" }. */
+    var customLabels by string("custom_labels", "{}")
     var wallpaperTone by string("wallpaper_tone", "auto") // auto | light | dark
     var iconScale by int("icon_scale", 100) // percent
 

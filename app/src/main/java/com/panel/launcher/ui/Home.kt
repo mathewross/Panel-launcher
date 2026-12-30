@@ -53,6 +53,7 @@ import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.CenterFocusWeak
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.foundation.combinedClickable
@@ -542,6 +543,7 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
         }
 
         folderPickFor?.let { app -> FolderPickerDialog(vm, app) { folderPickFor = null } }
+        vm.renaming?.let { app -> RenameDialog(vm, app) { vm.renaming = null } }
 
         picker?.let { target ->
             val title = when (target) {
@@ -651,6 +653,7 @@ fun homeMenu(vm: LauncherViewModel, app: AppEntry, inDock: Boolean): List<MenuAc
         add(MenuAction("Remove from home", Icons.Outlined.RemoveCircleOutline) { vm.toggleFavorite(app) })
         if (!vm.isDocked(app)) add(MenuAction("Add to dock", Icons.Outlined.AddCircleOutline) { vm.toggleDock(app) })
     }
+    add(MenuAction("Rename", Icons.Outlined.Edit) { vm.renaming = app })
     add(MenuAction("App info", Icons.Outlined.Info) { vm.repo.openAppInfo(app) })
     add(MenuAction("Uninstall", Icons.Outlined.Delete, destructive = true) { vm.repo.uninstall(app) })
 }
@@ -818,4 +821,27 @@ private fun SearchBar(
             ) { Icon(Icons.Outlined.Apps, "All apps", tint = p.subtle, modifier = Modifier.size(21.dp)) }
         }
     }
+}
+
+/** Give an app your own name in Panel (blank restores the original). */
+@Composable
+private fun RenameDialog(vm: LauncherViewModel, app: AppEntry, onDismiss: () -> Unit) {
+    var name by remember(app.key) { mutableStateOf(app.label) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Rename") },
+        text = {
+            androidx.compose.material3.OutlinedTextField(
+                value = name, onValueChange = { name = it }, singleLine = true,
+                placeholder = { Text(vm.originalLabel(app)) },
+                supportingText = { Text("Original name: ${vm.originalLabel(app)}") },
+            )
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = { vm.renameApp(app, name); onDismiss() }) { Text("Save") }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = { vm.renameApp(app, ""); onDismiss() }) { Text("Reset") }
+        },
+    )
 }

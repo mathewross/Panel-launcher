@@ -51,6 +51,11 @@ import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Calculate
+import androidx.compose.material.icons.outlined.Shop
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material.icons.outlined.Settings
@@ -109,6 +114,9 @@ private sealed interface SideRow {
     data object Recents : SideRow
     data class Label(val text: String) : SideRow
     data class FolderRow(val folder: com.panel.launcher.data.Folder) : SideRow
+    data class Calc(val expression: String, val result: String) : SideRow
+    data class Setting(val shortcut: com.panel.launcher.data.QuickSearch.SettingShortcut) : SideRow
+    data class Web(val query: String, val play: Boolean) : SideRow
 }
 
 private fun letterOf(label: String): String {
@@ -175,6 +183,7 @@ private fun SidebarContent(
     onSettings: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val searchFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(visible, focusSearch) {
@@ -193,15 +202,26 @@ private fun SidebarContent(
         if (!visible) { query = ""; focus.clearFocus() }
     }
 
-    val rows: List<SideRow> = remember(vm.apps, query, vm.prefs.showRecents, vm.prefs.recentApps, vm.folders) {
+    val rows: List<SideRow> = remember(vm.apps, query, vm.prefs.showRecents, vm.prefs.recentApps, vm.folders, vm.prefs.hiddenApps) {
         val q = query.trim()
         if (q.isNotEmpty()) {
-            // Folders whose name matches come first, then apps.
-            vm.folders.values.filter { it.name.contains(q, ignoreCase = true) && vm.folderApps(it).isNotEmpty() }
-                .map { SideRow.FolderRow(it) } +
+            // Universal search: a sum's answer, folders, apps (hidden ones too), settings, then the web.
+            buildList {
+                com.panel.launcher.data.QuickSearch.calculate(q)?.let { add(SideRow.Calc(q, it)) }
+                vm.folders.values.filter { it.name.contains(q, ignoreCase = true) && vm.folderApps(it).isNotEmpty() }
+                    .forEach { add(SideRow.FolderRow(it)) }
                 vm.apps.filter { it.label.contains(q, ignoreCase = true) }
                     .sortedBy { !it.label.startsWith(q, ignoreCase = true) }
-                    .map { SideRow.App(it) }
+                    .forEach { add(SideRow.App(it)) }
+                val settings = com.panel.launcher.data.QuickSearch.matchSettings(q)
+                if (settings.isNotEmpty()) {
+                    add(SideRow.Label("Settings"))
+                    settings.forEach { add(SideRow.Setting(it)) }
+                }
+                add(SideRow.Label("Search"))
+                add(SideRow.Web(q, play = false))
+                add(SideRow.Web(q, play = true))
+            }
         } else buildList {
             if (vm.prefs.showRecents && vm.recentApps(5).isNotEmpty()) add(SideRow.Recents)
             val folders = vm.folders.values.filter { vm.folderApps(it).isNotEmpty() }.sortedBy { it.name.lowercase() }
@@ -210,7 +230,7 @@ private fun SidebarContent(
                 folders.forEach { add(SideRow.FolderRow(it)) }
             }
             var last = ""
-            vm.apps.forEach { app ->
+            vm.visibleApps.forEach { app ->
                 val l = letterOf(app.label)
                 if (l != last) { add(SideRow.Header(l)); last = l }
                 add(SideRow.App(app))
@@ -268,10 +288,11 @@ private fun SidebarContent(
                     cursorBrush = SolidColor(Color(0xFF0A84FF)),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = {
+                        // Enter: open the top app/folder, or search Google if nothing matched.
                         when (val first = rows.firstOrNull { it is SideRow.App || it is SideRow.FolderRow }) {
                             is SideRow.App -> open(first.app)
                             is SideRow.FolderRow -> onOpenFolder(first.folder.id)
-                            else -> {}
+                            else -> if (query.isNotBlank()) { vm.searchGoogleFor(ctx, query.trim()); onClose() }
                         }
                     }),
                     modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
@@ -289,6 +310,9 @@ private fun SidebarContent(
                             SideRow.Recents -> "recents"
                             is SideRow.Label -> "l_" + r.text
                             is SideRow.FolderRow -> "f_" + r.folder.id
+                            is SideRow.Calc -> "calc"
+                            is SideRow.Setting -> "s_" + r.shortcut.label
+                            is SideRow.Web -> "w_" + r.play
                         }
                     }) { _, r ->
                         when (r) {
@@ -303,6 +327,21 @@ private fun SidebarContent(
                                 modifier = Modifier.padding(start = 8.dp, top = 16.dp, bottom = 2.dp),
                             )
                             is SideRow.FolderRow -> SidebarFolder(vm, r.folder) { onOpenFolder(r.folder.id) }
+                            is SideRow.Calc -> SearchResultRow(
+                                Icons.Outlined.Calculate, "= ${r.result}", "${r.expression}  ·  tap to copy", big = true,
+                            ) { vm.copyToClipboard(r.result) }
+                            is SideRow.Setting -> SearchResultRow(Icons.Outlined.Settings, r.shortcut.label, "Android settings") {
+                                vm.start(ctx, r.shortcut.intent()); onClose()
+                            }
+                            is SideRow.Web -> if (r.play) {
+                                SearchResultRow(Icons.Outlined.Shop, "Search Play Store for “${r.query}”", null) {
+                                    vm.searchPlayStoreFor(ctx, r.query); onClose()
+                                }
+                            } else {
+                                SearchResultRow(Icons.Default.Search, "Search Google for “${r.query}”", null) {
+                                    vm.searchGoogleFor(ctx, r.query); onClose()
+                                }
+                            }
                         }
                     }
                     item { Spacer(Modifier.height(16.dp)) }
@@ -369,6 +408,9 @@ private fun SidebarApp(vm: LauncherViewModel, app: AppEntry, onAddToFolder: (App
                         if (vm.isDocked(app)) MenuAction("Remove from dock", Icons.Outlined.RemoveCircleOutline) { vm.toggleDock(app) }
                         else MenuAction("Add to dock", Icons.Outlined.AddCircleOutline) { vm.toggleDock(app) },
                         MenuAction("Add to folder…", Icons.Outlined.CreateNewFolder) { onAddToFolder(app) },
+                        MenuAction("Rename", Icons.Outlined.Edit) { vm.renaming = app },
+                        if (vm.isHidden(app)) MenuAction("Show in app panel", Icons.Outlined.Visibility) { vm.setHidden(app, false) }
+                        else MenuAction("Hide from app panel", Icons.Outlined.VisibilityOff) { vm.setHidden(app, true) },
                         MenuAction("App info", Icons.Outlined.Info) { vm.repo.openAppInfo(app) },
                         MenuAction("Uninstall", Icons.Outlined.Delete, destructive = true) { vm.repo.uninstall(app) },
                     )
@@ -423,6 +465,33 @@ private fun SidebarApp(vm: LauncherViewModel, app: AppEntry, onAddToFolder: (App
     )
 }
 
+/** A non-app search result: calculator answer, a settings page, or a web search. */
+@Composable
+private fun SearchResultRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String?,
+    big: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(44.dp).clip(CircleShape).background(Color(0x1FFFFFFF)),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(22.dp)) }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Color.White, fontSize = if (big) 22.sp else 16.sp,
+                fontWeight = if (big) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            subtitle?.let { Text(it, color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+    }
+}
+
 /** A folder in the app panel: its tile, name and how many apps it holds. Tap to open. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -471,7 +540,8 @@ private fun RecentRow(vm: LauncherViewModel, onOpen: (AppEntry) -> Unit) {
             .background(Color(0x14FFFFFF)).padding(vertical = 8.dp),
     ) {
         Text(
-            "Recent", color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            if (vm.hasSuggestionData) "Suggested for now" else "Recent",
+            color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(start = 14.dp, bottom = 2.dp),
         )
         // As many as fit the panel's width (3–6), each in an equal cell so nothing gets cut off.
@@ -479,7 +549,7 @@ private fun RecentRow(vm: LauncherViewModel, onOpen: (AppEntry) -> Unit) {
             val n = (maxWidth / 66.dp).toInt().coerceIn(3, 6)
             val iconSize = minOf(46.dp, maxWidth / n - 18.dp)
             Row(Modifier.fillMaxWidth()) {
-                vm.recentApps(n).forEach { app ->
+                vm.suggestedApps(n).forEach { app ->
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         androidx.compose.runtime.CompositionLocalProvider(LocalWallpaperText provides TextOnDarkWallpaper) {
                             AppVisual(

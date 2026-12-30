@@ -198,6 +198,12 @@ private fun SettingsBody(
         Divider()
         SwitchRow("Recent apps at top of app panel", p.showRecents) { p.showRecents = it }
         Divider()
+        SwitchRow("Smart suggestions", p.smartSuggestions) { p.smartSuggestions = it }
+        Text(
+            "Learns which apps you open at which times of day (on your phone only) and suggests them at the top of the app panel.",
+            color = Subtle, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+        )
+        Divider()
         SwitchRow("Show next alarm", p.showAlarm) { p.showAlarm = it; vm.onResume() }
     }
 
@@ -232,6 +238,20 @@ private fun SettingsBody(
                         Uri.parse("package:${ctx.packageName}"),
                     ),
                 )
+            }
+        }
+    }
+
+    val hidden = p.hiddenApps.mapNotNull { vm.appsByKey[it] }
+    if (hidden.isNotEmpty()) {
+        Group("Hidden apps") {
+            Text(
+                "Hidden from the app panel's list and suggestions. Search still finds them.",
+                color = Subtle, fontSize = 13.sp, modifier = Modifier.padding(16.dp),
+            )
+            hidden.forEach { app ->
+                Divider()
+                ActionRow(app.label, "Tap to show again", Blue) { vm.setHidden(app, false) }
             }
         }
     }

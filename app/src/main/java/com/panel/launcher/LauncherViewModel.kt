@@ -559,11 +559,95 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         refreshWeather()
     }
 
+    // ---------- Your own app names & hidden apps ----------
+
+    private var rawApps: List<AppEntry> = emptyList()
+
+    private fun labelMap(): Map<String, String> = runCatching {
+        val o = org.json.JSONObject(prefs.customLabels)
+        o.keys().asSequence().associateWith { o.getString(it) }
+    }.getOrDefault(emptyMap())
+
+    /** Applies your own app names (and re-sorts) without reloading icons. */
+    private fun applyLabels() {
+        val names = labelMap()
+        val list = rawApps.map { a -> names[a.key]?.let { a.copy(label = it) } ?: a }.sortedBy { it.label.lowercase() }
+        apps = list
+        appsByKey = list.associateBy { it.key }
+    }
+
+    /** Rename an app everywhere in Panel; a blank name restores the original. */
+    fun renameApp(app: AppEntry, name: String) {
+        val o = runCatching { org.json.JSONObject(prefs.customLabels) }.getOrDefault(org.json.JSONObject())
+        if (name.isBlank()) o.remove(app.key) else o.put(app.key, name.trim())
+        prefs.customLabels = o.toString()
+        applyLabels()
+    }
+
+    fun originalLabel(app: AppEntry): String = rawApps.firstOrNull { it.key == app.key }?.label ?: app.label
+
+    /** The app currently being renamed (shows the rename dialog). */
+    var renaming by mutableStateOf<AppEntry?>(null)
+
+    fun isHidden(app: AppEntry) = app.key in prefs.hiddenApps
+
+    fun setHidden(app: AppEntry, hidden: Boolean) {
+        prefs.hiddenApps = if (hidden) (prefs.hiddenApps + app.key).distinct() else prefs.hiddenApps - app.key
+    }
+
+    /** Apps shown in the app panel's list (hidden ones are left out; search still finds them). */
+    val visibleApps: List<AppEntry>
+        get() { val h = prefs.hiddenApps.toSet(); return if (h.isEmpty()) apps else apps.filter { it.key !in h } }
+
+    // ---------- Smart suggestions ----------
+
+    private fun recordLaunch(key: String) {
+        val o = runCatching { org.json.JSONObject(prefs.launchStats) }.getOrDefault(org.json.JSONObject())
+        val hour = java.time.LocalTime.now().hour
+        val arr = o.optJSONArray(key) ?: org.json.JSONArray().apply { repeat(24) { put(0) } }
+        arr.put(hour, arr.optInt(hour) + 1)
+        o.put(key, arr)
+        prefs.launchStats = o.toString()
+    }
+
+    /** True once Panel has seen enough launches to make time-of-day suggestions. */
+    val hasSuggestionData: Boolean
+        get() = prefs.smartSuggestions && runCatching {
+            val o = org.json.JSONObject(prefs.launchStats)
+            var total = 0
+            o.keys().forEach { k -> val a = o.getJSONArray(k); for (i in 0 until a.length()) total += a.optInt(i) }
+            total >= 15
+        }.getOrDefault(false)
+
+    /**
+     * Apps you're likely to want now: launches at this time of day (± an hour), plus a little
+     * boost for the ones you opened most recently. Falls back to plain recents.
+     */
+    fun suggestedApps(n: Int): List<AppEntry> {
+        if (!hasSuggestionData) return recentApps(n)
+        val o = runCatching { org.json.JSONObject(prefs.launchStats) }.getOrNull() ?: return recentApps(n)
+        val hour = java.time.LocalTime.now().hour
+        val hidden = prefs.hiddenApps.toSet()
+        val recent = prefs.recentApps
+        val scores = HashMap<String, Double>()
+        o.keys().forEach { k ->
+            if (k in hidden || k !in appsByKey) return@forEach
+            val a = o.getJSONArray(k)
+            fun c(h: Int) = a.optInt(((h % 24) + 24) % 24).toDouble()
+            var score = 2 * c(hour) + c(hour - 1) + c(hour + 1)
+            val r = recent.indexOf(k)
+            if (r >= 0) score += (6 - r).coerceAtLeast(0) * 0.6
+            if (score > 0) scores[k] = score
+        }
+        val ranked = scores.entries.sortedByDescending { it.value }.mapNotNull { appsByKey[it.key] }
+        return (ranked + recentApps(n)).distinct().take(n)
+    }
+
     fun refreshApps() {
         viewModelScope.launch {
-            val list = repo.load(prefs.iconStyle, prefs.iconPack, prefs.softIconBackgrounds)
-            apps = list
-            appsByKey = list.associateBy { it.key }
+            rawApps = repo.load(prefs.iconStyle, prefs.iconPack, prefs.softIconBackgrounds)
+            applyLabels()
+            val list = apps
             if (!prefs.initialized && list.isNotEmpty()) {
                 prefs.initialized = true
                 val dockPkgs = repo.defaultDockPackages()
@@ -920,6 +1004,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         launchTick++
         // Remember for the "Recent" row (only launches through Panel; no usage-access permission).
         prefs.recentApps = (listOf(app.key) + prefs.recentApps.filter { it != app.key }).take(12)
+        recordLaunch(app.key)
     }
 
     /** Pulls down the notification shade, like swiping down on the Pixel launcher. */
@@ -938,7 +1023,37 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         refreshApps()
     }
 
-    fun recentApps(n: Int): List<AppEntry> = prefs.recentApps.mapNotNull { appsByKey[it] }.take(n)
+    fun recentApps(n: Int): List<AppEntry> {
+        val hidden = prefs.hiddenApps.toSet()
+        return prefs.recentApps.filter { it !in hidden }.mapNotNull { appsByKey[it] }.take(n)
+    }
+
+    /** Google search for [query] (results page), or Google's search screen when blank. */
+    fun searchGoogleFor(context: Context, query: String) {
+        if (query.isBlank()) { openGoogleSearch(context); return }
+        val tries = listOf(
+            android.content.Intent(android.content.Intent.ACTION_WEB_SEARCH)
+                .putExtra(android.app.SearchManager.QUERY, query).setPackage(googleApp),
+            android.content.Intent(android.content.Intent.ACTION_WEB_SEARCH).putExtra(android.app.SearchManager.QUERY, query),
+            android.content.Intent(android.content.Intent.ACTION_VIEW,
+                android.net.Uri.parse("https://www.google.com/search?q=" + android.net.Uri.encode(query))),
+        )
+        if (tries.none { start(context, it) }) toast("Couldn't open Google search")
+    }
+
+    fun searchPlayStoreFor(context: Context, query: String) {
+        val uri = "market://search?q=" + android.net.Uri.encode(query)
+        if (!start(context, android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(uri)))) {
+            start(context, android.content.Intent(android.content.Intent.ACTION_VIEW,
+                android.net.Uri.parse("https://play.google.com/store/search?q=" + android.net.Uri.encode(query))))
+        }
+    }
+
+    fun copyToClipboard(text: String) {
+        val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+        cm?.setPrimaryClip(android.content.ClipData.newPlainText("Panel", text))
+        toast("Copied $text")
+    }
 
     /** Returns false when no app is configured and nothing sensible could be opened. */
     fun openClock(context: Context): Boolean {
