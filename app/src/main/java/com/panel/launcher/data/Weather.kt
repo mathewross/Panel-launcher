@@ -28,16 +28,23 @@ data class Weather(
     val minC: Double,
     val place: String,
     val fetchedAt: Long,
+    /** When rain is expected to start within the next 2 hours (epoch ms), or 0. */
+    val rainAt: Long = 0L,
+    /** Today's sunrise / sunset (epoch ms), or 0 if unknown. */
+    val sunrise: Long = 0L,
+    val sunset: Long = 0L,
 ) {
     fun toJson(): String = JSONObject()
         .put("t", tempC).put("c", code).put("d", isDay).put("hi", maxC).put("lo", minC)
-        .put("p", place).put("at", fetchedAt).toString()
+        .put("p", place).put("at", fetchedAt)
+        .put("rain", rainAt).put("sr", sunrise).put("ss", sunset).toString()
 
     companion object {
         fun fromJson(s: String): Weather? = runCatching {
             val o = JSONObject(s)
             Weather(o.getDouble("t"), o.getInt("c"), o.getBoolean("d"), o.getDouble("hi"),
-                o.getDouble("lo"), o.optString("p"), o.getLong("at"))
+                o.getDouble("lo"), o.optString("p"), o.getLong("at"),
+                o.optLong("rain"), o.optLong("sr"), o.optLong("ss"))
         }.getOrNull()
     }
 }
@@ -52,7 +59,8 @@ object WeatherRepository {
     suspend fun fetch(lat: Double, lon: Double, place: String): Weather = withContext(Dispatchers.IO) {
         val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
             "&current=temperature_2m,weather_code,is_day" +
-            "&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1"
+            "&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto&forecast_days=1" +
+            "&minutely_15=precipitation&forecast_minutely_15=8"
         val o = JSONObject(get(url))
         val cur = o.getJSONObject("current")
         val daily = o.getJSONObject("daily")
@@ -64,8 +72,29 @@ object WeatherRepository {
             minC = daily.getJSONArray("temperature_2m_min").getDouble(0),
             place = place,
             fetchedAt = System.currentTimeMillis(),
+            rainAt = rainStart(o),
+            sunrise = localTime(o, daily.optJSONArray("sunrise")?.optString(0)),
+            sunset = localTime(o, daily.optJSONArray("sunset")?.optString(0)),
         )
     }
+
+    /** "2026-12-30T16:05" in the forecast's own time zone → epoch ms. */
+    private fun localTime(o: JSONObject, iso: String?): Long = runCatching {
+        val offset = java.time.ZoneOffset.ofTotalSeconds(o.optInt("utc_offset_seconds", 0))
+        java.time.LocalDateTime.parse(iso).toInstant(offset).toEpochMilli()
+    }.getOrDefault(0L)
+
+    /** If it's dry now but rain is due in the next 2 hours, when it starts. */
+    private fun rainStart(o: JSONObject): Long = runCatching {
+        val m = o.getJSONObject("minutely_15")
+        val times = m.getJSONArray("time")
+        val rain = m.getJSONArray("precipitation")
+        if (rain.optDouble(0, 0.0) >= 0.1) return 0L // already raining
+        for (i in 1 until rain.length()) {
+            if (rain.optDouble(i, 0.0) >= 0.2) return localTime(o, times.optString(i))
+        }
+        0L
+    }.getOrDefault(0L)
 
     suspend fun geocode(name: String): Place? = withContext(Dispatchers.IO) {
         val url = "https://geocoding-api.open-meteo.com/v1/search?count=1&name=" +

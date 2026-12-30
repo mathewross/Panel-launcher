@@ -292,6 +292,22 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
         }
     }
 
+    // ---- Bedside mode: charging at night → dim nightstand clock ----
+    val hourNow = java.time.Instant.ofEpochMilli(vm.now).atZone(java.time.ZoneId.systemDefault()).hour
+    val bedside = vm.prefs.bedsideMode && vm.status.charging && (hourNow >= 21 || hourNow < 7) &&
+        !vm.bedsideDismissed && !settings
+    LaunchedEffect(vm.status.charging) { if (!vm.status.charging) vm.bedsideDismissed = false }
+    val keepOn = bedside && vm.prefs.bedsideKeepOn
+    SideEffect {
+        (ctx as? Activity)?.window?.let { w ->
+            if (keepOn) w.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            else w.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            // Very dim while bedside mode shows; back to normal otherwise.
+            val want = if (bedside) 0.02f else android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            if (w.attributes.screenBrightness != want) w.attributes = w.attributes.apply { screenBrightness = want }
+        }
+    }
+
     // Keep the home screen upright even with auto-rotate on (Settings › Always portrait).
     val lockPortrait = vm.prefs.lockPortrait
     SideEffect {
@@ -398,9 +414,12 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
             var clockHeight by remember { mutableIntStateOf(0) }
 
             // Layer 1: Panel's own wallpaper photo, if one is chosen (otherwise the system wallpaper shows through).
+            val living = if (vm.prefs.livingWallpaper) {
+                livingWallpaperFilter(vm.now, vm.weather?.sunrise ?: 0L, vm.weather?.sunset ?: 0L)
+            } else null
             vm.wallpaper?.let {
                 Image(
-                    it, null, contentScale = ContentScale.Crop,
+                    it, null, contentScale = ContentScale.Crop, colorFilter = living,
                     modifier = Modifier.fillMaxSize().graphicsLayer {
                         // The wallpaper moves a little with the home zoom (never smaller than the
                         // screen, so nothing shows round its edges) and blurs behind overlays.
@@ -449,7 +468,7 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
             val subject = vm.wallpaperSubject
             if (bigClock && vm.prefs.depthEffect && subject != null && vm.wallpaper != null) {
                 Image(
-                    subject, null, contentScale = ContentScale.Crop,
+                    subject, null, contentScale = ContentScale.Crop, colorFilter = living,
                     modifier = Modifier.fillMaxSize().graphicsLayer {
                         // Moves exactly with the photo, so the cut-out stays lined up.
                         val tl = tilt()
@@ -486,6 +505,7 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
                             val clockLine = with(density) { (vm.prefs.glanceClockSize * 1.1f).sp.toDp() } + 8.dp
                             val clockExtra = if (dockPos == DockPosition.RIGHT && railDockTop > clockLine) 80.dp else 0.dp
                             Header(vm, actions, Modifier.graphicsLayer { entranceLayer(0) }, clockExtra)
+                            SmartChips(vm, Modifier.padding(top = 12.dp).graphicsLayer { entranceLayer(0) })
                             if (vm.widgets.isNotEmpty()) {
                                 Spacer(Modifier.height(12.dp))
                                 WidgetStack(vm, Modifier.graphicsLayer { entranceLayer(1) })
@@ -584,6 +604,8 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
             WidgetPicker(vm, widgetPicker) { widgetPicker = false }
 
             ContextMenuOverlay(menuController)
+
+            BedsideOverlay(vm, bedside)
         }
 
         folderPickFor?.let { app -> FolderPickerDialog(vm, app) { folderPickFor = null } }

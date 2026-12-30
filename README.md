@@ -120,6 +120,18 @@ of app panel*). It counts launches made through Panel, so no usage-access permis
   snow, fog, storms over the wallpaper), an app panel **cascade**, and a Glance **greeting**.
   All can be turned off in Settings.
 
+### Context-aware home
+
+- **Smart chips** under the top section, only when useful: *Rain in 20 min* (15-minute
+  forecasts), *Navigate to…* / *Join meeting* for an event in the next hour (Meet, Zoom, Teams
+  links), *Full by 22:40* while charging, *Headphones · play music*, *Open copied link*
+  (checked without reading your clipboard), and *Torch on · turn off*.
+- **Bedside mode**: charging between 9 pm and 7 am turns home into a dim amber nightstand
+  clock with your alarm, tomorrow's first event and the weather. It drifts slightly to protect
+  the screen and can keep the screen on. Tap to wake.
+- **Living wallpaper**: your Panel photo warms at golden hour and dims and cools at night,
+  following the real sunrise and sunset where you are.
+
 ### Look & feel
 
 - **Frosted glass**: boxes, dock, folders and the bottom bar blur the wallpaper behind them.

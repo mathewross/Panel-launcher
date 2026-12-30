@@ -20,6 +20,10 @@ data class DeviceStatus(
     val ringer: Int = android.media.AudioManager.RINGER_MODE_NORMAL,
     /** Do Not Disturb (a "mode" on Android 15) is on. */
     val dnd: Boolean = false,
+    /** When charging: estimated time the battery will be full (epoch ms), or 0. */
+    val fullAt: Long = 0L,
+    /** Headphones (wired, USB or Bluetooth) are connected. */
+    val headphones: Boolean = false,
 ) {
     companion object {
         /** Wi-Fi bars 0…4 on the phone's own scale (the same one the status bar uses). */
@@ -68,7 +72,22 @@ data class DeviceStatus(
                 ctx.getSystemService(android.app.NotificationManager::class.java).currentInterruptionFilter !=
                     android.app.NotificationManager.INTERRUPTION_FILTER_ALL
             }.getOrDefault(false)
-            return DeviceStatus(level, plugged, wifi, cell, ringer, dnd)
+            val fullAt = if (plugged && Build.VERSION.SDK_INT >= 28) runCatching {
+                val ms = ctx.getSystemService(BatteryManager::class.java).computeChargeTimeRemaining()
+                if (ms > 0) System.currentTimeMillis() + ms else 0L
+            }.getOrDefault(0L) else 0L
+            val headphones = runCatching {
+                val am = ctx.getSystemService(android.media.AudioManager::class.java)
+                am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).any {
+                    it.type in setOf(
+                        android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+                        android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                        android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET,
+                        android.media.AudioDeviceInfo.TYPE_USB_HEADSET,
+                    ) || (Build.VERSION.SDK_INT >= 31 && it.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET)
+                }
+            }.getOrDefault(false)
+            return DeviceStatus(level, plugged, wifi, cell, ringer, dnd, fullAt, headphones)
         }
     }
 }

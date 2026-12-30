@@ -227,6 +227,28 @@ private fun SettingsBody(
         Divider()
         SwitchRow("Live weather effects", p.liveWeather) { p.liveWeather = it }
         Divider()
+        SwitchRow("Living wallpaper", p.livingWallpaper) { p.livingWallpaper = it }
+        Text(
+            "Your Panel photo warms at sunrise and sunset and dims at night, following the real sun where you are.",
+            color = Subtle, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+        )
+        Divider()
+        SwitchRow("Smart chips", p.smartChips) { p.smartChips = it; vm.refreshStatus() }
+        Text(
+            "Rain soon, directions or a meeting link for what's next, charge time, headphones, a copied link.",
+            color = Subtle, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+        )
+        Divider()
+        SwitchRow("Bedside mode", p.bedsideMode) { p.bedsideMode = it; vm.refreshStatus() }
+        Text(
+            "Charging between 9 pm and 7 am turns home into a dim nightstand clock. Tap to wake.",
+            color = Subtle, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+        )
+        if (p.bedsideMode) {
+            Divider()
+            SwitchRow("Keep screen on in bedside mode", p.bedsideKeepOn) { p.bedsideKeepOn = it }
+        }
+        Divider()
         SliderRow("Frosted glass", p.glassFrost, 0..100, if (p.glassFrost == 0) "Clear" else "${p.glassFrost}%") { p.glassFrost = it }
         Text(
             "Makes the boxes, dock and pills more frosted so text stays readable over busy photos. " +

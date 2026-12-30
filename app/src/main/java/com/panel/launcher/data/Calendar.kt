@@ -22,6 +22,7 @@ data class CalEvent(
     val color: Int,
     val calendarName: String?,
     val calendarId: Long = 0,
+    val description: String? = null,
 )
 
 data class CalendarInfo(val id: Long, val name: String, val account: String, val color: Int)
@@ -53,6 +54,7 @@ object CalendarRepository {
             CalendarContract.Instances.CALENDAR_DISPLAY_NAME,
             CalendarContract.Instances.SELF_ATTENDEE_STATUS,
             CalendarContract.Instances.CALENDAR_ID,
+            CalendarContract.Instances.DESCRIPTION,
         )
         val out = mutableListOf<CalEvent>()
         runCatching {
@@ -78,6 +80,7 @@ object CalendarRepository {
                         color = c.getInt(6),
                         calendarName = c.getString(7),
                         calendarId = c.getLong(9),
+                        description = c.getString(10)?.takeIf { it.isNotBlank() },
                     )
                 }
             }

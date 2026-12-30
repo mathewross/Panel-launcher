@@ -239,8 +239,24 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     }
     private var statusListening = false
 
+    /** Battery/charging/headphones are needed by the status row, smart chips and bedside mode. */
+    private val needsStatus get() = prefs.showStatus || prefs.smartChips || prefs.bedsideMode
+
+    private val audioDevices = object : android.media.AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>?) = refreshStatus()
+        override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>?) = refreshStatus()
+    }
+    private var audioListening = false
+
     fun refreshStatus() {
-        if (!prefs.showStatus) return
+        if (!needsStatus) return
+        if (!audioListening) {
+            audioListening = true
+            runCatching {
+                ctx.getSystemService(android.media.AudioManager::class.java)
+                    .registerAudioDeviceCallback(audioDevices, android.os.Handler(android.os.Looper.getMainLooper()))
+            }
+        }
         listenForSignal()
         if (!statusListening) {
             statusListening = true
@@ -271,7 +287,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             val tm = ctx.getSystemService(android.telephony.TelephonyManager::class.java)
             val cb = object : android.telephony.TelephonyCallback(), android.telephony.TelephonyCallback.SignalStrengthsListener {
                 override fun onSignalStrengthsChanged(signalStrength: android.telephony.SignalStrength) {
-                    if (prefs.showStatus) status = status.copy(cell = signalStrength.level.coerceIn(0, 4))
+                    if (needsStatus) status = status.copy(cell = signalStrength.level.coerceIn(0, 4))
                 }
             }
             tm.registerTelephonyCallback(ctx.mainExecutor, cb)
@@ -549,6 +565,60 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         }
         activity.finish()
         Runtime.getRuntime().exit(0)
+    }
+
+    // ---------- Smart chips helpers ----------
+
+    /**
+     * Whether the clipboard holds a link copied in the last few minutes. Uses only the clip's
+     * description (Android's own classification), so Android doesn't show its "pasted from
+     * clipboard" notice; the text is read only when you tap the chip.
+     */
+    fun copiedLinkAvailable(): Boolean = runCatching {
+        if (android.os.Build.VERSION.SDK_INT < 31) return false
+        val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+        val d = cm.primaryClipDescription ?: return false
+        val fresh = System.currentTimeMillis() - d.timestamp < 3 * 60_000
+        val conf = runCatching { d.getConfidenceScore(android.view.textclassifier.TextClassifier.TYPE_URL) }.getOrDefault(0f)
+        fresh && conf > 0.5f
+    }.getOrDefault(false)
+
+    fun openCopiedLink(context: Context) {
+        val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+        val text = cm.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+        val url = Regex("https?://\\S+|www\\.\\S+").find(text)?.value ?: text
+        if (url.isBlank()) return
+        val full = if (url.startsWith("http")) url else "https://$url"
+        if (!start(context, android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(full)))) toast("Couldn't open that link")
+    }
+
+    fun navigateTo(context: Context, place: String) {
+        val uri = android.net.Uri.parse("google.navigation:q=" + android.net.Uri.encode(place))
+        if (!start(context, android.content.Intent(android.content.Intent.ACTION_VIEW, uri))) {
+            start(context, android.content.Intent(android.content.Intent.ACTION_VIEW,
+                android.net.Uri.parse("geo:0,0?q=" + android.net.Uri.encode(place))))
+        }
+    }
+
+    fun openUrlIn(context: Context, url: String) {
+        start(context, android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+    }
+
+    /** Opens the music app you use (Spotify if installed, else whatever handles music). */
+    fun openMusic(context: Context) {
+        val spotify = apps.firstOrNull { it.packageName == com.panel.launcher.data.MediaRepository.SPOTIFY_PACKAGE }
+        if (spotify != null) { launch(spotify); return }
+        start(context, android.content.Intent.makeMainSelectorActivity(android.content.Intent.ACTION_MAIN, android.content.Intent.CATEGORY_APP_MUSIC))
+    }
+
+    /** Bedside mode was dismissed for tonight (comes back next time you charge at night). */
+    var bedsideDismissed by mutableStateOf(false)
+
+    /** Bumped when the clipboard changes (so the "Open copied link" chip can appear). */
+    var clipTick by mutableStateOf(0); private set
+    private val clipListener = android.content.ClipboardManager.OnPrimaryClipChangedListener { clipTick++ }
+    init {
+        runCatching { ctx.getSystemService(android.content.ClipboardManager::class.java).addPrimaryClipChangedListener(clipListener) }
     }
 
     fun openMusicApp() {

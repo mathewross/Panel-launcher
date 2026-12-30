@@ -96,6 +96,10 @@ class Prefs(context: Context) {
     var rollingDigits by bool("rolling_digits", true)
     var liveWeather by bool("live_weather", true)
     var glanceGreeting by bool("glance_greeting", true)
+    var smartChips by bool("smart_chips", true)
+    var bedsideMode by bool("bedside_mode", true)
+    var bedsideKeepOn by bool("bedside_keep_on", false)
+    var livingWallpaper by bool("living_wallpaper", true)
     var glassFrost by int("glass_frost", 0) // 0 clear … 100 frosted (boxes, dock, pills)
     var iconStyle by string("icon_style", "original") // original | themed | pack
     var iconPack by string("icon_pack", "")
