@@ -33,6 +33,9 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.max
 import kotlin.math.roundToInt
 
+/** Default extra frosting for glass surfaces, 0 (clear) … 1 (frosted); set from Settings. */
+val LocalGlassFrost = staticCompositionLocalOf { 0f }
+
 /** Small pre-blurred copy of the wallpaper (null when Panel can't see the wallpaper). */
 val LocalGlass = staticCompositionLocalOf<ImageBitmap?> { null }
 
@@ -41,8 +44,12 @@ val LocalGlass = staticCompositionLocalOf<ImageBitmap?> { null }
  * a soft top highlight and a hairline edge. Without a wallpaper to blur it falls back to a
  * translucent gradient that still reads as glass.
  */
-fun Modifier.glass(shape: Shape, palette: TilePalette): Modifier = composed {
+fun Modifier.glass(shape: Shape, palette: TilePalette, frost: Float = -1f): Modifier = composed {
     val src = LocalGlass.current
+    // Extra frosting on top of the blur: white on light wallpapers, dark grey on dark ones.
+    // Keeps text readable over busy or high-contrast photos. -1 = use the Settings slider.
+    val f = (if (frost >= 0f) frost else LocalGlassFrost.current).coerceIn(0f, 1f)
+    val frostColor = if (palette.light) Color.White.copy(alpha = 0.78f * f) else Color(0xFF1C1C1E).copy(alpha = 0.7f * f)
     val view = LocalView.current
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     this
@@ -76,8 +83,10 @@ fun Modifier.glass(shape: Shape, palette: TilePalette): Modifier = composed {
                             filterQuality = FilterQuality.Low,
                         )
                         drawRect(palette.glassTint)
+                        if (f > 0f) drawRect(frostColor)
                     } else {
                         drawRect(fallback)
+                        if (f > 0f) drawRect(frostColor)
                     }
                     drawRect(highlight)
                 }

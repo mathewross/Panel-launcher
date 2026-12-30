@@ -204,6 +204,13 @@ private fun SettingsBody(
     Group("Look") {
         SwitchRow("Pixel font (Google Sans)", p.pixelFont) { p.pixelFont = it }
         Divider()
+        SliderRow("Frosted glass", p.glassFrost, 0..100, if (p.glassFrost == 0) "Clear" else "${p.glassFrost}%") { p.glassFrost = it }
+        Text(
+            "Makes the boxes, dock and pills more frosted so text stays readable over busy photos. " +
+                "The bottom bar is always well frosted.",
+            color = Subtle, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+        )
+        Divider()
         Text(
             when {
                 vm.wallpaper != null -> "Frosted glass is using your Panel wallpaper photo."

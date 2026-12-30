@@ -89,6 +89,7 @@ class Prefs(context: Context) {
     var hideStatusBar by bool("hide_status_bar", false)
     var lockPortrait by bool("lock_portrait", true)
     var pixelFont by bool("pixel_font", true)
+    var glassFrost by int("glass_frost", 0) // 0 clear … 100 frosted (boxes, dock, pills)
     var iconStyle by string("icon_style", "original") // original | themed | pack
     var iconPack by string("icon_pack", "")
     var iconPastel by int("icon_pastel", 0)            // 0 … 100

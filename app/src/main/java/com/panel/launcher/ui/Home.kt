@@ -372,6 +372,7 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
         LocalWallpaperText provides if (light) TextOnLightWallpaper else TextOnDarkWallpaper,
         LocalIconBounds provides { key, rect -> vm.iconBounds[key] = rect },
         LocalGlass provides vm.glass,
+        LocalGlassFrost provides vm.prefs.glassFrost / 100f,
         LocalBadges provides { app -> vm.badgeFor(app) },
         LocalAppSheet provides { app -> { AppSheetExtras(vm, app) } },
         LocalIconLook provides IconLook(
@@ -745,8 +746,8 @@ private fun SideRail(vm: LauncherViewModel, actions: HeaderActions, boxSize: Dp?
 }
 
 /** Glass for glass-style palettes, a plain filled surface for Light / Dark box styles. */
-fun Modifier.surface(shape: androidx.compose.ui.graphics.Shape, p: TilePalette): Modifier =
-    if (p.glass) this.glass(shape, p).clip(shape)
+fun Modifier.surface(shape: androidx.compose.ui.graphics.Shape, p: TilePalette, frost: Float = -1f): Modifier =
+    if (p.glass) this.glass(shape, p, frost).clip(shape)
     else this.clip(shape).background(p.bg).border(0.75.dp, p.border, shape)
 
 /**
@@ -773,7 +774,7 @@ private fun SearchBar(
                 .widthIn(max = 340.dp)
                 .fillMaxWidth(0.82f)
                 .height(50.dp)
-                .surface(RoundedCornerShape(50), p)
+                .surface(RoundedCornerShape(50), p, frost = maxOf(0.85f, vm.prefs.glassFrost / 100f))
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
