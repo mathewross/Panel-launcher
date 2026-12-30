@@ -3,13 +3,16 @@ name: Build APK
 on:
   push:
   workflow_dispatch:
+  # A release you publish on GitHub (e.g. tag v1.0-stable) gets its APK built and attached.
+  release:
+    types: [published]
 
 permissions:
   contents: write
 
 # One build at a time, so the signing key cached by the first build is reused by later ones.
 concurrency:
-  group: build-apk
+  group: build-apk-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -69,7 +72,7 @@ jobs:
           path: Panel-launcher.apk
 
       - name: Publish to the "Latest build" release
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        if: ${{ !startsWith(github.ref, 'refs/tags/') && github.event_name != 'release' }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest-build
@@ -82,13 +85,12 @@ jobs:
 
       # Version tags (e.g. v1.0-stable) get their own permanent release to roll back to.
       - name: Publish a stable release for a version tag
-        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'release' }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
           name: Panel ${{ github.ref_name }}
           prerelease: false
-          make_latest: true
           body: |
             Stable version ${{ github.ref_name }} (built from ${{ github.sha }}).
             On your phone, download **Panel-launcher.apk** below and open it to install.

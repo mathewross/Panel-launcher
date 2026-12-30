@@ -187,6 +187,18 @@ disappears about 10 minutes after the music stops. Glance and Big clock show a o
   may call this a "Restricted setting" for apps not from the Play Store: App info › ⋮ ›
   *Allow restricted settings*. If your bank objects, turn it off again.
 
+## Stable versions
+
+**v1.0-stable** is the commit titled "Panel 1.0 stable point". To keep it as a permanent
+release you can always go back to:
+
+1. On GitHub: **Releases › Draft a new release**.
+2. *Choose a tag*: type `v1.0-stable` and pick *Create new tag*.
+3. *Target*: choose the commit "Panel 1.0 stable point" (under *Recent commits*).
+4. **Publish release**. The build runs by itself and attaches `Panel-launcher.apk` to it.
+
+Installing a stable APK over a newer build keeps your layout.
+
 ## Signing key for updates
 
 CI signs each build with the same key so updates install over the previous version. By
