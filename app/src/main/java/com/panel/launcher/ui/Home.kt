@@ -404,7 +404,11 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
         LocalAppSheet provides { app -> { AppSheetExtras(vm, app) } },
         LocalIconLook provides IconLook(
             iconShapeFor(vm.prefs.iconShape, vm.prefs.iconRoundness),
-            pastelFilter(vm.prefs.iconPastel / 100f),
+            when (vm.prefs.iconTint) {
+                "wallpaper" -> tintFilter(vm.wallpaperAccent, mono = false)
+                "mono" -> tintFilter(vm.wallpaperAccent, mono = true)
+                else -> pastelFilter(vm.prefs.iconPastel / 100f)
+            },
         ),
         LocalContextMenu provides menuController,
     ) {
@@ -506,6 +510,7 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
                             val clockExtra = if (dockPos == DockPosition.RIGHT && railDockTop > clockLine) 80.dp else 0.dp
                             Header(vm, actions, Modifier.graphicsLayer { entranceLayer(0) }, clockExtra)
                             SmartChips(vm, Modifier.padding(top = 12.dp).graphicsLayer { entranceLayer(0) })
+                            if (vm.prefs.showNote) QuickNote(vm, Modifier.padding(top = 12.dp).graphicsLayer { entranceLayer(1) })
                             if (vm.widgets.isNotEmpty()) {
                                 Spacer(Modifier.height(12.dp))
                                 WidgetStack(vm, Modifier.graphicsLayer { entranceLayer(1) })
@@ -912,4 +917,29 @@ private fun RenameDialog(vm: LauncherViewModel, app: AppEntry, onDismiss: () -> 
             androidx.compose.material3.TextButton(onClick = { vm.renameApp(app, ""); onDismiss() }) { Text("Reset") }
         },
     )
+}
+
+/** A glass note on the home screen: tap and type; it saves as you go. */
+@Composable
+private fun QuickNote(vm: LauncherViewModel, modifier: Modifier = Modifier) {
+    val p = LocalTiles.current
+    var text by remember { mutableStateOf(vm.prefs.noteText) }
+    Box(
+        modifier
+            .fillMaxWidth()
+            .surface(RoundedCornerShape(22.dp), p)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        if (text.isEmpty()) Text("Quick note…", color = p.subtle, fontSize = 15.sp)
+        androidx.compose.foundation.text.BasicTextField(
+            value = text,
+            onValueChange = { text = it; vm.prefs.noteText = it },
+            textStyle = androidx.compose.ui.text.TextStyle(
+                color = p.fg, fontSize = 15.sp, fontFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily,
+            ),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(p.fg),
+            maxLines = 6,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }

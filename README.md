@@ -132,6 +132,11 @@ of app panel*). It counts launches made through Panel, so no usage-access permis
 - **Living wallpaper**: your Panel photo warms at golden hour and dims and cools at night,
   following the real sunrise and sunset where you are.
 
+- **Recolour icons**: *Wallpaper colours* turns every app icon into two tones of your
+  wallpaper's colour, so the whole home screen matches the photo; *Monochrome* for a clean
+  grey look.
+- **Quick note**: an optional glass note on the home screen that saves as you type.
+
 ### Look & feel
 
 - **Frosted glass**: boxes, dock, folders and the bottom bar blur the wallpaper behind them.

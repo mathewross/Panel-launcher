@@ -117,6 +117,23 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The wallpaper's main colour (Panel photo, or Android's published wallpaper colours). */
+    var wallpaperAccent by mutableStateOf(androidx.compose.ui.graphics.Color(0xFF5E7CE2)); private set
+
+    private fun refreshAccent() {
+        val own = wallpaperBitmap
+        val c: Int? = if (own != null) runCatching {
+            // Most colourful of a few averaged regions of the photo.
+            val small = android.graphics.Bitmap.createScaledBitmap(own, 8, 8, true)
+            (0 until 64).map { small.getPixel(it % 8, it / 8) }
+                .maxByOrNull { px -> val hsv = FloatArray(3); android.graphics.Color.colorToHSV(px, hsv); hsv[1] * hsv[2] }
+        }.getOrNull() else runCatching {
+            android.app.WallpaperManager.getInstance(ctx).getWallpaperColors(android.app.WallpaperManager.FLAG_SYSTEM)
+                ?.let { (it.secondaryColor ?: it.primaryColor).toArgb() }
+        }.getOrNull()
+        c?.let { wallpaperAccent = androidx.compose.ui.graphics.Color(it) }
+    }
+
     /** True when the wallpaper behind the home screen is light, so text and icons should be dark. */
     private var detectedLight by mutableStateOf(false)
     val lightWallpaper: Boolean
@@ -849,6 +866,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun detectWallpaperTone() {
         refreshGlass()
+        refreshAccent()
         val own = wallpaperBitmap
         if (own != null) {
             viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {

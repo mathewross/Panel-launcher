@@ -100,6 +100,10 @@ class Prefs(context: Context) {
     var bedsideMode by bool("bedside_mode", true)
     var bedsideKeepOn by bool("bedside_keep_on", false)
     var livingWallpaper by bool("living_wallpaper", true)
+    /** Icon recolouring: off | wallpaper (two-tone in the wallpaper's colours) | mono */
+    var iconTint by string("icon_tint", "off")
+    var showNote by bool("show_note", false)
+    var noteText by string("note_text", "")
     var glassFrost by int("glass_frost", 0) // 0 clear … 100 frosted (boxes, dock, pills)
     var iconStyle by string("icon_style", "original") // original | themed | pack
     var iconPack by string("icon_pack", "")

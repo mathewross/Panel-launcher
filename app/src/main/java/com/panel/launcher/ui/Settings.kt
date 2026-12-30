@@ -176,6 +176,8 @@ private fun SettingsBody(
             ChoiceRow("Search opens", listOf("Google" to "google", "My apps" to "apps"), p.searchTarget) { p.searchTarget = it }
         }
         Divider()
+        SwitchRow("Quick note on home", p.showNote) { p.showNote = it }
+        Divider()
         SwitchRow("Show battery, Wi-Fi & signal", p.showStatus) { p.showStatus = it; vm.refreshStatus() }
         Divider()
         SwitchRow("Hide status bar on home screen", p.hideStatusBar) { p.hideStatusBar = it }
@@ -301,6 +303,12 @@ private fun SettingsBody(
             listOf("Original" to "original", "Themed" to "themed", "Icon pack" to "pack"),
             p.iconStyle,
         ) { vm.setIconStyle(it) }
+        Divider()
+        ChoiceRow(
+            "Recolour icons",
+            listOf("Off" to "off", "Wallpaper colours" to "wallpaper", "Monochrome" to "mono"),
+            p.iconTint,
+        ) { p.iconTint = it }
         Divider()
         SliderRow("Pastel", p.iconPastel, 0..100, if (p.iconPastel == 0) "Off" else "${p.iconPastel}%") { p.iconPastel = it }
         Divider()
