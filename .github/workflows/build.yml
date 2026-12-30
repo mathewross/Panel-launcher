@@ -71,8 +71,18 @@ jobs:
           name: Panel-launcher
           path: Panel-launcher.apk
 
+      # Queued builds can finish out of order; an older one must not replace a newer APK.
+      - name: Check this is still the newest commit
+        id: newest
+        run: |
+          head=$(git ls-remote origin "$GITHUB_REF" | cut -f1)
+          if [ -n "$head" ] && [ "$head" != "$GITHUB_SHA" ]; then
+            echo "A newer commit ($head) exists; not publishing this build as the latest."
+            echo "superseded=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Publish to the "Latest build" release
-        if: ${{ !startsWith(github.ref, 'refs/tags/') && github.event_name != 'release' }}
+        if: ${{ !startsWith(github.ref, 'refs/tags/') && github.event_name != 'release' && steps.newest.outputs.superseded != 'true' }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest-build
