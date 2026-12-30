@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Panel</string>
+    <string name="live_wallpaper_name">Panel live wallpaper</string>
+    <string name="live_wallpaper_description">Your Panel photo, moving with the phone, the weather and the sun</string>
 </resources>

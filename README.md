@@ -38,6 +38,7 @@ The only permissions are:
 
 - **Calendar (read)**: for *Up next* and the agenda. Optional.
 - **Approximate location**: for local weather. Optional; you can type a city instead.
+- **Notifications (send)**: only if you turn on the *Next event notification*. Optional.
 - **Internet**: weather from [open-meteo.com](https://open-meteo.com) (free, no account, no key).
 
 ## Install
@@ -128,7 +129,8 @@ of app panel*). It counts launches made through Panel, so no usage-access permis
   (checked without reading your clipboard), and *Torch on · turn off*.
 - **Bedside mode**: charging between 9 pm and 7 am turns home into a dim amber nightstand
   clock with your alarm, tomorrow's first event and the weather. It drifts slightly to protect
-  the screen and can keep the screen on. Tap to wake.
+  the screen and can keep the screen on. Tap to leave. If the phone locks while it's showing,
+  it stays up over the lock screen; the phone stays locked underneath.
 - **Living wallpaper**: your Panel photo warms at golden hour and dims and cools at night,
   following the real sunrise and sunset where you are.
 
@@ -136,6 +138,22 @@ of app panel*). It counts launches made through Panel, so no usage-access permis
   wallpaper's colour, so the whole home screen matches the photo; *Monochrome* for a clean
   grey look.
 - **Quick note**: an optional glass note on the home screen that saves as you type.
+
+### Lock screen
+
+Android doesn't let apps change the lock screen's clock, notifications or unlock, so Panel works
+with the real one (Settings › *Lock screen*):
+
+- **Live wallpaper**: your Panel photo on the real lock screen, with the same tilt, live rain
+  and snow, and sunrise-to-night colouring as Panel's home screen. Choose a Panel photo first,
+  then *Use Panel's live wallpaper*, and pick lock screen or both in Android's preview. After a
+  restart, Android may show another wallpaper until you first unlock.
+- **Weather & next event on it** (off by default): drawn on the live wallpaper only while the
+  phone is locked. Also lets bedside mode show tomorrow's event while locked. Anyone holding
+  your phone can read it.
+- **Next event notification** (off by default): silent, from an hour before an event until ten
+  minutes in, with a countdown and *Join* / *Navigate*. Swipe it away and it stays away for
+  that event.
 
 ### Look & feel
 

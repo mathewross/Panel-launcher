@@ -24,6 +24,9 @@ import kotlin.math.max
  * and its subject (the iOS "depth effect"). The subject is cut out on-device with ML Kit.
  */
 object CustomWallpaper {
+    /** Bumped whenever the photo changes, so the live wallpaper reloads it. */
+    val version = kotlinx.coroutines.flow.MutableStateFlow(0)
+
     private fun wallFile(ctx: Context) = File(ctx.filesDir, "wallpaper.jpg")
     private fun fgFile(ctx: Context) = File(ctx.filesDir, "wallpaper_subject.png")
 
@@ -46,6 +49,7 @@ object CustomWallpaper {
         }
         wallFile(ctx).outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
         fgFile(ctx).delete()
+        version.value++
         bmp
     }
 
@@ -85,6 +89,7 @@ object CustomWallpaper {
     fun clear(ctx: Context) {
         wallFile(ctx).delete()
         fgFile(ctx).delete()
+        version.value++
     }
 
     /** Optionally also use the photo as the phone's own wallpaper (home + lock screen). */

@@ -41,11 +41,6 @@ import com.panel.launcher.LauncherViewModel
 
 private class SmartChip(val icon: ImageVector, val text: String, val onClick: () -> Unit)
 
-private val MeetingLink = Regex(
-    "(https?://)?(meet\\.google\\.com|[a-z0-9.-]*zoom\\.us|teams\\.microsoft\\.com|teams\\.live\\.com)/\\S+",
-    RegexOption.IGNORE_CASE,
-)
-
 /**
  * "At a glance", but more: chips that appear only when they're useful right now — rain soon,
  * directions or a meeting link for what's next, charge time, headphones, a copied link, torch.
@@ -66,14 +61,11 @@ fun SmartChips(vm: LauncherViewModel, modifier: Modifier = Modifier) {
             })
         }
         vm.upNextEvents.firstOrNull { !it.allDay && it.end > now && it.begin - now < 60 * 60_000L }?.let { e ->
-            val link = MeetingLink.find(listOfNotNull(e.location, e.description).joinToString(" "))?.value
+            val link = com.panel.launcher.data.EventActions.meetingLink(e)
+            val place = com.panel.launcher.data.EventActions.place(e)
             when {
-                link != null -> add(SmartChip(Icons.Outlined.Videocam, "Join ${e.title}") {
-                    vm.openUrlIn(ctx, if (link.startsWith("http")) link else "https://$link")
-                })
-                !e.location.isNullOrBlank() -> add(SmartChip(Icons.Outlined.Directions, "Navigate to ${e.location}") {
-                    vm.navigateTo(ctx, e.location ?: "")
-                })
+                link != null -> add(SmartChip(Icons.Outlined.Videocam, "Join ${e.title}") { vm.openUrlIn(ctx, link) })
+                place != null -> add(SmartChip(Icons.Outlined.Directions, "Navigate to $place") { vm.navigateTo(ctx, place) })
             }
         }
         if (status.charging && status.battery in 0..99) {
@@ -103,11 +95,9 @@ fun SmartChips(vm: LauncherViewModel, modifier: Modifier = Modifier) {
                     Icon(c.icon, null, tint = p.fg, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(7.dp))
                     Text(c.text, color = p.fg, fontSize = 13.5.sp, fontWeight = FontWeight.Medium,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn220())
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
                 }
             }
         }
     }
 }
-
-private fun Modifier.widthIn220() = this.then(Modifier.padding(0.dp)).widthIn(max = 220.dp)

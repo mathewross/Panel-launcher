@@ -99,6 +99,12 @@ class Prefs(context: Context) {
     var smartChips by bool("smart_chips", true)
     var bedsideMode by bool("bedside_mode", true)
     var bedsideKeepOn by bool("bedside_keep_on", false)
+
+    // Lock screen
+    var lockInfo by bool("lock_info", false)                 // weather + next event on the live wallpaper
+    var lockInfoPosition by int("lock_info_position", 62)    // percent down the screen
+    var nextUpNotification by bool("next_up_notification", false)
+    var nextUpDismissed by string("next_up_dismissed", "")   // event you swiped away
     var livingWallpaper by bool("living_wallpaper", true)
     /** Icon recolouring: off | wallpaper (two-tone in the wallpaper's colours) | mono */
     var iconTint by string("icon_tint", "off")

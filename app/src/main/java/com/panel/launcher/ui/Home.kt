@@ -292,20 +292,19 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
         }
     }
 
-    // ---- Bedside mode: charging at night → dim nightstand clock ----
-    val hourNow = java.time.Instant.ofEpochMilli(vm.now).atZone(java.time.ZoneId.systemDefault()).hour
-    val bedside = vm.prefs.bedsideMode && vm.status.charging && (hourNow >= 21 || hourNow < 7) &&
-        !vm.bedsideDismissed && !settings
-    LaunchedEffect(vm.status.charging) { if (!vm.status.charging) vm.bedsideDismissed = false }
-    val keepOn = bedside && vm.prefs.bedsideKeepOn
-    SideEffect {
-        (ctx as? Activity)?.window?.let { w ->
-            if (keepOn) w.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            else w.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            // Very dim while bedside mode shows; back to normal otherwise.
-            val want = if (bedside) 0.02f else android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-            if (w.attributes.screenBrightness != want) w.attributes = w.attributes.apply { screenBrightness = want }
-        }
+    // ---- Bedside mode: charging at night opens the dim nightstand clock (its own screen, so it
+    // can stay up over the lock screen without ever exposing the home screen) ----
+    val bedside = vm.prefs.bedsideMode && vm.status.charging && com.panel.launcher.Bedside.isNight(vm.now) &&
+        !com.panel.launcher.Bedside.dismissed && !settings
+    LaunchedEffect(vm.status.charging) { if (!vm.status.charging) com.panel.launcher.Bedside.dismissed = false }
+    LaunchedEffect(bedside, vm.visible) {
+        if (!bedside || !vm.visible) return@LaunchedEffect
+        kotlinx.coroutines.delay(1200) // don't jump in the moment you come home or plug in
+        vm.start(
+            ctx,
+            android.content.Intent(ctx, com.panel.launcher.BedsideActivity::class.java)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
     }
 
     // Keep the home screen upright even with auto-rotate on (Settings › Always portrait).
@@ -430,9 +429,11 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
                         val d = depth()
                         // Tilt parallax: the photo shifts behind the icons as you tilt the phone.
                         val tl = tilt()
-                        translationX = -tl.x * parallaxPx
-                        translationY = tl.y * parallaxPx
                         val s = maxOf(1f, 1f + (homeScale.value - 1f) * 0.35f) * (1f + 0.04f * d) * parallaxScale
+                        // Never shift further than the zoom covers, or black shows at the edge.
+                        val maxShift = minOf(parallaxPx, size.width * (parallaxScale - 1f) / 2f)
+                        translationX = -tl.x * maxShift
+                        translationY = tl.y * maxShift
                         scaleX = s; scaleY = s
                         renderEffect = if (android.os.Build.VERSION.SDK_INT >= 31 && d > 0.01f) {
                             androidx.compose.ui.graphics.BlurEffect(blurPx * d, blurPx * d, androidx.compose.ui.graphics.TileMode.Clamp)
@@ -609,8 +610,6 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
             WidgetPicker(vm, widgetPicker) { widgetPicker = false }
 
             ContextMenuOverlay(menuController)
-
-            BedsideOverlay(vm, bedside)
         }
 
         folderPickFor?.let { app -> FolderPickerDialog(vm, app) { folderPickFor = null } }

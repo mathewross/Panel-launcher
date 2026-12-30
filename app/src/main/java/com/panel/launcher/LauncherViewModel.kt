@@ -28,6 +28,7 @@ import com.panel.launcher.data.CalendarRepository
 import com.panel.launcher.data.Prefs
 import com.panel.launcher.data.Weather
 import com.panel.launcher.data.WeatherRepository
+import com.panel.launcher.data.filterUpNext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -57,11 +58,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Events from the calendars chosen for "Up next" (Settings › Up next calendars). */
     val upNextEvents: List<CalEvent>
-        get() {
-            val hidden = prefs.upNextHiddenCalendars.toSet()
-            val allDay = prefs.upNextAllDay
-            return events.filter { (allDay || !it.allDay) && it.calendarId.toString() !in hidden }
-        }
+        get() = prefs.filterUpNext(events)
 
     /** Events for the agenda sheet: everything, unless the agenda is set to follow the same filter. */
     val agendaEvents: List<CalEvent>
@@ -628,9 +625,6 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         start(context, android.content.Intent.makeMainSelectorActivity(android.content.Intent.ACTION_MAIN, android.content.Intent.CATEGORY_APP_MUSIC))
     }
 
-    /** Bedside mode was dismissed for tonight (comes back next time you charge at night). */
-    var bedsideDismissed by mutableStateOf(false)
-
     /** Bumped when the clipboard changes (so the "Open copied link" chip can appear). */
     var clipTick by mutableStateOf(0); private set
     private val clipListener = android.content.ClipboardManager.OnPrimaryClipChangedListener { clipTick++ }
@@ -807,6 +801,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         calendarJob = viewModelScope.launch {
             events = CalendarRepository.upcoming(ctx)
             calendars = CalendarRepository.calendars(ctx)
+            runCatching { com.panel.launcher.data.NextUpNotification.refresh(ctx) }
         }
     }
 
@@ -905,7 +900,8 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             wallpaperSubject = null
             detectWallpaperTone()
             // Use the same photo as the phone's wallpaper so the lock screen and app transitions match.
-            if (prefs.syncPhoneWallpaper) {
+            // (Panel's live wallpaper picks up the new photo by itself.)
+            if (prefs.syncPhoneWallpaper && !PanelWallpaperService.isActive(ctx)) {
                 runCatching { com.panel.launcher.data.CustomWallpaper.setAsSystemWallpaper(ctx, bmp) }
             }
             wallpaperStatus = "Finding the subject for the depth effect…"
@@ -927,11 +923,29 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     fun useAsSystemWallpaper() {
         val bmp = wallpaperBitmap ?: return
+        if (PanelWallpaperService.isActive(ctx)) return // the live wallpaper already shows this photo
         viewModelScope.launch {
             runCatching { com.panel.launcher.data.CustomWallpaper.setAsSystemWallpaper(ctx, bmp) }
                 .onSuccess { toast("Set as phone wallpaper") }
                 .onFailure { toast("Couldn't set wallpaper") }
         }
+    }
+
+    // ---------- Lock screen ----------
+
+    /** Opens Android's preview of Panel's live wallpaper, where you choose lock and/or home. */
+    fun openLiveWallpaperPicker(context: Context) {
+        val direct = Intent(android.app.WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
+            .putExtra(android.app.WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT, PanelWallpaperService.component(ctx))
+        if (!start(context, direct) && !start(context, Intent(android.app.WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))) {
+            toast("Your phone doesn't offer live wallpapers")
+        }
+    }
+
+    fun setNextUpNotification(on: Boolean) {
+        prefs.nextUpNotification = on
+        prefs.nextUpDismissed = ""
+        viewModelScope.launch { runCatching { com.panel.launcher.data.NextUpNotification.refresh(ctx) } }
     }
 
     // ---------- Home / dock editing ----------

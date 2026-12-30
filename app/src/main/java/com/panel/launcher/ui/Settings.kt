@@ -243,7 +243,8 @@ private fun SettingsBody(
         Divider()
         SwitchRow("Bedside mode", p.bedsideMode) { p.bedsideMode = it; vm.refreshStatus() }
         Text(
-            "Charging between 9 pm and 7 am turns home into a dim nightstand clock. Tap to wake.",
+            "Charging between 9 pm and 7 am turns home into a dim nightstand clock, which stays up over the " +
+                "lock screen if the phone locks while it's showing. Tap to leave.",
             color = Subtle, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
         )
         if (p.bedsideMode) {
@@ -452,6 +453,47 @@ private fun SettingsBody(
                 )
             }
         }
+    }
+
+    Group("Lock screen") {
+        val live = remember(vm.resumeTick) { com.panel.launcher.PanelWallpaperService.isActive(ctx) }
+        ActionRow(
+            if (live) "Live wallpaper: on" else "Use Panel's live wallpaper",
+            if (vm.wallpaper == null) "Choose a wallpaper photo above first, then come back here."
+            else if (live) "Tap to change where it's used. It follows the tilt, weather and living wallpaper switches."
+            else "Your photo on the real lock screen, with tilt, live weather and the sun. Android's preview opens; choose lock screen or both.",
+            if (live) null else Blue,
+        ) { vm.openLiveWallpaperPicker(ctx) }
+        Divider()
+        SwitchRow("Weather & next event on it", p.lockInfo) { p.lockInfo = it }
+        Text(
+            "Drawn on the live wallpaper and in bedside mode while the phone is locked. Anyone who picks up your phone can read it.",
+            color = Subtle, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+        )
+        if (p.lockInfo) {
+            Divider()
+            SliderRow("Position", p.lockInfoPosition, 25..85, "${p.lockInfoPosition}% down") { p.lockInfoPosition = it }
+        }
+        Divider()
+        val askNotifications = androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+        ) { ok ->
+            vm.setNextUpNotification(ok)
+            if (!ok) vm.toast("Allow notifications for Panel in Android's app settings first")
+        }
+        SwitchRow("Next event notification", p.nextUpNotification) { on ->
+            when {
+                on && !vm.hasCalendar -> requestCalendar()
+                on && !com.panel.launcher.data.NextUpNotification.hasPermission(ctx) ->
+                    askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                else -> vm.setNextUpNotification(on)
+            }
+        }
+        Text(
+            "Silent, from an hour before an event, with a countdown and a Join or Navigate button. " +
+                "Follows your phone's setting for sensitive notifications on the lock screen.",
+            color = Subtle, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+        )
     }
 
     if (vm.calendars.isNotEmpty()) {
