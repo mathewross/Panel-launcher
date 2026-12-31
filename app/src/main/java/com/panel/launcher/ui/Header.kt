@@ -242,16 +242,11 @@ private fun GlanceHeader(vm: LauncherViewModel, a: HeaderActions, modifier: Modi
         modifier.fillMaxWidth().padding(horizontal = 8.dp),
         horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
     ) {
+        if (p.dayRing) {
+            DayRing(vm, a, extra = if (centered) 0.dp else clockExtra)
+        } else {
         // The clock may use free space above the side dock (left-aligned only), and otherwise
         // shrinks so it's never cut off, whatever size or font is chosen.
-        if (p.glanceGreeting) {
-            val hour = java.time.LocalTime.now().hour
-            Text(
-                when (hour) { in 5..11 -> "Good morning"; in 12..17 -> "Good afternoon"; in 18..22 -> "Good evening"; else -> "Good night" },
-                style = sub, fontSize = 17.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(start = 4.dp, bottom = 0.dp),
-            )
-        }
         val extra = if (centered) 0.dp else clockExtra
         val measurer = rememberTextMeasurer()
         val time = Fmt.time(ctx, now)
@@ -285,7 +280,7 @@ private fun GlanceHeader(vm: LauncherViewModel, a: HeaderActions, modifier: Modi
                     .clickable(onClick = a.clock),
             )
         }
-        // Everything lines up with the greeting, the clock and the icons below.
+        // Everything lines up with the clock and the icons below.
         val inset = Modifier.padding(horizontal = 4.dp)
         if (p.glanceShowDate || p.glanceShowWeather) {
             Row(inset, verticalAlignment = Alignment.CenterVertically) {
@@ -305,6 +300,7 @@ private fun GlanceHeader(vm: LauncherViewModel, a: HeaderActions, modifier: Modi
                     )
                 }
             }
+        }
         }
         if (p.showStatus) StatusIcons(vm.status, sub.color, Modifier.padding(top = 4.dp), size = 13.dp, onRinger = vm::cycleRinger, onRingerLongPress = { vm.openDndAccess(ctx) })
         if (p.glanceShowAlarm) {

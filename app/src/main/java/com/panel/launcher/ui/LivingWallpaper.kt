@@ -42,3 +42,43 @@ fun livingWallpaperMatrix(now: Long, sunrise: Long, sunset: Long): FloatArray? {
 
 fun livingWallpaperFilter(now: Long, sunrise: Long, sunset: Long): ColorFilter? =
     livingWallpaperMatrix(now, sunrise, sunset)?.let { ColorFilter.colorMatrix(ColorMatrix(it)) }
+
+/** Where the sun or moon's light falls from. Positions are fractions of the screen. */
+class SceneLight(
+    val x: Float,
+    val y: Float,
+    val rgb: Int,
+    /** Strength of the light itself, and of the shade on the far side. */
+    val glow: Float,
+    val shade: Float,
+)
+
+/**
+ * The light on the people in the photo: it rises on the left, crosses overhead and sets on the
+ * right, warm when low and pale at midday, with a faint blue moon at night. Clouds soften it.
+ */
+fun sceneLight(now: Long, sunrise: Long, sunset: Long, code: Int): SceneLight {
+    val zone = java.time.ZoneId.systemDefault()
+    fun hourOf(t: Long, fallback: Float): Float =
+        if (t <= 0) fallback
+        else java.time.Instant.ofEpochMilli(t).atZone(zone).toLocalTime().toSecondOfDay() / 3600f
+    val h = hourOf(now, 12f)
+    val rise = hourOf(sunrise, 7.5f)
+    val set = hourOf(sunset, 16.5f).coerceAtLeast(rise + 1f)
+    val clear = when (code) { 0, 1 -> 1f; 2 -> 0.8f; -1 -> 0.8f; else -> 0.45f }
+    if (h in rise..set) {
+        val u = (h - rise) / (set - rise)
+        val height = kotlin.math.sin(Math.PI.toFloat() * u)
+        // From deep orange near the horizon to pale yellow overhead.
+        fun mix(a: Int, b: Int) = (a + (b - a) * height).toInt()
+        val rgb = (255 shl 16) or (mix(150, 246) shl 8) or mix(70, 222)
+        // Grows just after sunrise and dies away just before sunset, rather than switching.
+        val soft = (minOf(u, 1f - u) * 14f).coerceIn(0f, 1f)
+        return SceneLight(u, 0.62f - 0.5f * height, rgb, (0.42f - 0.24f * height) * clear * soft, (0.34f - 0.2f * height) * clear * soft)
+    }
+    val length = 24f - (set - rise)
+    val u = (if (h > set) h - set else h + 24f - set) / length
+    // Fade in after sunset and out before sunrise, so the light never jumps.
+    val fade = (minOf(u, 1f - u) * 8f).coerceIn(0f, 1f)
+    return SceneLight(u, 0.25f, 0x9DB8FF, 0.16f * clear * fade, 0.28f * fade)
+}

@@ -31,13 +31,17 @@ object CalendarRepository {
     fun hasPermission(context: Context) =
         context.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
 
-    /** Events from the start of today until [days] days ahead that haven't finished yet. */
-    suspend fun upcoming(context: Context, days: Int = 14): List<CalEvent> = withContext(Dispatchers.IO) {
+    /**
+     * Events from now until [days] days ahead that haven't finished yet, or with [wholeDay] also
+     * those that finished earlier today.
+     */
+    suspend fun upcoming(context: Context, days: Int = 14, wholeDay: Boolean = false): List<CalEvent> = withContext(Dispatchers.IO) {
         if (!hasPermission(context)) return@withContext emptyList()
         val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
         val start = LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli() - DAY
         val end = now + days * DAY
+        val since = if (wholeDay) start + DAY else now
 
         val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also {
             ContentUris.appendId(it, start)
@@ -71,7 +75,7 @@ object CalendarRepository {
                         b = utcToLocalMidnight(b, zone)
                         e = utcToLocalMidnight(e, zone)
                     }
-                    if (e <= now) continue
+                    if (e <= since) continue
                     out += CalEvent(
                         id = c.getLong(0),
                         title = c.getString(1)?.takeIf { it.isNotBlank() } ?: "(No title)",

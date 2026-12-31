@@ -36,12 +36,14 @@ object CustomWallpaper {
             if (scale < 1f) decoder.setTargetSize((w * scale).toInt(), (h * scale).toInt())
         }
         wallFile(ctx).outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+        LivingPhoto.clear(ctx)
         version.value++
         bmp
     }
 
     fun clear(ctx: Context) {
         wallFile(ctx).delete()
+        LivingPhoto.clear(ctx)
         version.value++
     }
 

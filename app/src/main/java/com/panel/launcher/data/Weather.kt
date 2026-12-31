@@ -33,18 +33,34 @@ data class Weather(
     /** Today's sunrise / sunset (epoch ms), or 0 if unknown. */
     val sunrise: Long = 0L,
     val sunset: Long = 0L,
+    /** Forecast for each hour from [hourlyFrom] (epoch ms, midnight): weather codes and °C. */
+    val hourlyFrom: Long = 0L,
+    val hourlyCodes: List<Int> = emptyList(),
+    val hourlyTemps: List<Double> = emptyList(),
 ) {
+    class Hour(val code: Int, val tempC: Double)
+
+    /** The forecast for the hour containing [time], if it's covered. */
+    fun hourAt(time: Long): Hour? {
+        if (hourlyFrom == 0L || time < hourlyFrom) return null
+        val i = ((time - hourlyFrom) / 3_600_000L).toInt()
+        return Hour(hourlyCodes.getOrNull(i) ?: return null, hourlyTemps.getOrNull(i) ?: return null)
+    }
+
     fun toJson(): String = JSONObject()
         .put("t", tempC).put("c", code).put("d", isDay).put("hi", maxC).put("lo", minC)
         .put("p", place).put("at", fetchedAt)
-        .put("rain", rainAt).put("sr", sunrise).put("ss", sunset).toString()
+        .put("rain", rainAt).put("sr", sunrise).put("ss", sunset)
+        .put("hf", hourlyFrom).put("hc", org.json.JSONArray(hourlyCodes)).put("ht", org.json.JSONArray(hourlyTemps)).toString()
 
     companion object {
         fun fromJson(s: String): Weather? = runCatching {
             val o = JSONObject(s)
             Weather(o.getDouble("t"), o.getInt("c"), o.getBoolean("d"), o.getDouble("hi"),
                 o.getDouble("lo"), o.optString("p"), o.getLong("at"),
-                o.optLong("rain"), o.optLong("sr"), o.optLong("ss"))
+                o.optLong("rain"), o.optLong("sr"), o.optLong("ss"), o.optLong("hf"),
+                o.optJSONArray("hc")?.let { a -> List(a.length()) { a.optInt(it, 0) } } ?: emptyList(),
+                o.optJSONArray("ht")?.let { a -> List(a.length()) { a.optDouble(it, 0.0) } } ?: emptyList())
         }.getOrNull()
     }
 }
@@ -60,10 +76,11 @@ object WeatherRepository {
         val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
             "&current=temperature_2m,weather_code,is_day" +
             "&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto&forecast_days=1" +
-            "&minutely_15=precipitation&forecast_minutely_15=8"
+            "&hourly=temperature_2m,weather_code&minutely_15=precipitation&forecast_minutely_15=8"
         val o = JSONObject(get(url))
         val cur = o.getJSONObject("current")
         val daily = o.getJSONObject("daily")
+        val hourly = o.optJSONObject("hourly")
         Weather(
             tempC = cur.getDouble("temperature_2m"),
             code = cur.getInt("weather_code"),
@@ -75,6 +92,9 @@ object WeatherRepository {
             rainAt = rainStart(o),
             sunrise = localTime(o, daily.optJSONArray("sunrise")?.optString(0)),
             sunset = localTime(o, daily.optJSONArray("sunset")?.optString(0)),
+            hourlyFrom = localTime(o, hourly?.optJSONArray("time")?.optString(0)),
+            hourlyCodes = hourly?.optJSONArray("weather_code")?.let { a -> List(a.length()) { a.optInt(it, 0) } } ?: emptyList(),
+            hourlyTemps = hourly?.optJSONArray("temperature_2m")?.let { a -> List(a.length()) { a.optDouble(it, 0.0) } } ?: emptyList(),
         )
     }
 

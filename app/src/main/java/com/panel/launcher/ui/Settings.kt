@@ -239,6 +239,14 @@ private fun SettingsBody(
         SwitchRow("Rolling clock digits", p.rollingDigits) { p.rollingDigits = it }
         Divider()
         SwitchRow("Live weather effects", p.liveWeather) { p.liveWeather = it }
+        if (p.liveWeather) {
+            Divider()
+            ChoiceRow(
+                "Try it on home (25 seconds)",
+                listOf("Rain" to 63, "Snow" to 75, "Storm" to 95, "Fog" to 45, "Clear" to 0),
+                vm.previewCode ?: -1,
+            ) { vm.previewWeather(it) }
+        }
         Divider()
         SwitchRow("Living wallpaper", p.livingWallpaper) { p.livingWallpaper = it }
         Text(
@@ -386,7 +394,12 @@ private fun SettingsBody(
             Divider()
             ChoiceRow("Events shown", listOf("0" to 0, "1" to 1, "2" to 2, "3" to 3), p.glanceEvents) { p.glanceEvents = it }
             Divider()
-            SwitchRow("Greeting", p.glanceGreeting) { p.glanceGreeting = it }
+            SwitchRow("Day ring", p.dayRing) { p.dayRing = it }
+            Text(
+                "Today as an arc around the clock: midnight to midnight, gold for daylight, a segment for each event, " +
+                    "blue dots for rain. Drag along it to look through the day.",
+                color = Subtle, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+            )
             Divider()
             SwitchRow("Show date", p.glanceShowDate) { p.glanceShowDate = it }
             Divider()
@@ -421,6 +434,13 @@ private fun SettingsBody(
             Blue, pickWallpaper,
         )
         if (vm.wallpaper != null) {
+            Divider()
+            SwitchRow("Living photo", p.livingPhoto) { p.livingPhoto = it; vm.preparePhotoLayers() }
+            Text(
+                "Separates the people from the background, so rain falls behind them, snow settles on them and the light " +
+                    "moves across them. Done on your phone; the photo is never uploaded.",
+                color = Subtle, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+            )
             Divider()
             SwitchRow("Also set as phone wallpaper", p.syncPhoneWallpaper) { p.syncPhoneWallpaper = it; if (it) vm.useAsSystemWallpaper() }
             Divider()

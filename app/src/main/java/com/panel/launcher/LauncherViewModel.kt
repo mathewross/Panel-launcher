@@ -60,6 +60,10 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     val upNextEvents: List<CalEvent>
         get() = prefs.filterUpNext(events)
 
+    /** The same calendars, including what has already finished today, for the day ring. */
+    val todayEvents: List<CalEvent> get() = prefs.filterUpNext(allEvents)
+    private var allEvents by mutableStateOf<List<CalEvent>>(emptyList())
+
     /** Events for the agenda sheet: everything, unless the agenda is set to follow the same filter. */
     val agendaEvents: List<CalEvent>
         get() = if (prefs.filterAgenda) upNextEvents else events
@@ -78,6 +82,74 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     // The Panel wallpaper photo
     private var wallpaperBitmap: android.graphics.Bitmap? = null
     var wallpaper by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null); private set
+    /** The photo split into background and people; null until it's ready (or if there's nobody). */
+    var photoLayers by mutableStateOf<com.panel.launcher.ui.SceneLayers?>(null); private set
+    private var layersJob: Job? = null
+
+    /** Loads the photo's layers, making them first if this photo hasn't been split yet. */
+    fun preparePhotoLayers() {
+        val photo = wallpaperBitmap
+        layersJob?.cancel()
+        if (photo == null || !prefs.livingPhoto) { photoLayers = null; return }
+        layersJob = viewModelScope.launch {
+            val saved = runCatching { com.panel.launcher.data.LivingPhoto.load(ctx) }.getOrNull()
+            val layers = saved ?: run {
+                photoLayers = null
+                if (com.panel.launcher.data.LivingPhoto.hasNoSubject(ctx)) {
+                    wallpaperStatus = "No clear person or subject found, so this photo stays flat."
+                    return@launch
+                }
+                wallpaperStatus = "Bringing your photo to life… (the first time can take a minute)"
+                try {
+                    com.panel.launcher.data.LivingPhoto.make(ctx, photo).also {
+                        com.panel.launcher.data.CustomWallpaper.version.value++ // the live wallpaper picks it up
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    wallpaperStatus = "Couldn't separate the subject yet (Google Play services is still getting ready). Panel will try again later."
+                    return@launch
+                }
+            }
+            wallpaperStatus = if (layers == null) "No clear person or subject found, so this photo stays flat." else null
+            photoLayers = layers?.let {
+                com.panel.launcher.ui.SceneLayers(it.back.asImageBitmap(), it.front.asImageBitmap(), it.skyline)
+            }
+        }
+    }
+
+    // ---- The scene: normally now, but the day ring can look at any time today ----
+
+    /** The time being looked at on the day ring, or null for now. */
+    var scrubTime by mutableStateOf<Long?>(null)
+    val sceneTime: Long get() = scrubTime ?: now
+
+    /** Weather being tried out from Settings, or null. */
+    var previewCode by mutableStateOf<Int?>(null); private set
+    /** Bumped when a preview starts, so Settings can close. */
+    var previewTick by mutableStateOf(0); private set
+    private var previewJob: Job? = null
+
+    fun previewWeather(code: Int) {
+        previewJob?.cancel()
+        previewCode = code
+        previewTick++
+        previewJob = viewModelScope.launch { delay(25_000); previewCode = null }
+    }
+
+    /** Weather code for the scene, or -1 if unknown. */
+    val sceneCode: Int
+        get() = previewCode ?: scrubTime?.let { weather?.hourAt(it)?.code } ?: weather?.code ?: -1
+
+    /** How much snow has settled, 0…1. */
+    var snow by mutableStateOf(0f)
+
+    fun isDaylight(t: Long): Boolean {
+        val w = weather
+        if (scrubTime == null) return w?.isDay ?: true
+        return if (w == null || w.sunrise == 0L || w.sunset == 0L) true else t in w.sunrise..w.sunset
+    }
+
     var wallpaperStatus by mutableStateOf<String?>(null); private set
 
     /** Small blurred copy of whichever wallpaper Panel can see, for frosted-glass surfaces. */
@@ -649,6 +721,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             wallpaperBitmap = w
             wallpaper = w?.asImageBitmap()
             detectWallpaperTone()
+            preparePhotoLayers()
         }
         runCatching {
             android.app.WallpaperManager.getInstance(app)
@@ -788,7 +861,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refreshCalendar() {
         hasCalendar = CalendarRepository.hasPermission(ctx)
-        if (!hasCalendar) { events = emptyList(); return }
+        if (!hasCalendar) { events = emptyList(); allEvents = emptyList(); return }
         if (!observingCalendar) {
             runCatching {
                 ctx.contentResolver.registerContentObserver(CalendarContract.CONTENT_URI, true, calendarObserver)
@@ -797,7 +870,10 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         }
         calendarJob?.cancel()
         calendarJob = viewModelScope.launch {
-            events = CalendarRepository.upcoming(ctx)
+            val all = CalendarRepository.upcoming(ctx, wholeDay = true)
+            val at = System.currentTimeMillis()
+            allEvents = all
+            events = all.filter { it.end > at }
             calendars = CalendarRepository.calendars(ctx)
             runCatching { com.panel.launcher.data.NextUpNotification.refresh(ctx) }
         }
@@ -811,7 +887,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     /** Refreshes weather if the cached reading is older than 30 minutes (or [force]). */
     fun refreshWeather(force: Boolean = false) {
         val cached = weather
-        val stale = cached == null || System.currentTimeMillis() - cached.fetchedAt > 30 * 60_000
+        val stale = cached == null || cached.hourlyCodes.isEmpty() || System.currentTimeMillis() - cached.fetchedAt > 30 * 60_000
         if (weatherLoading || (!force && !stale)) return
         if (!force && System.currentTimeMillis() - prefs.lastWeatherAttempt < 5 * 60_000) return
         val useCity = prefs.cityLat.isNotBlank() && prefs.cityLon.isNotBlank()
@@ -887,6 +963,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun importWallpaper(uri: Uri) {
+        layersJob?.cancel()
         viewModelScope.launch {
             wallpaperStatus = "Loading photo…"
             val bmp = runCatching { com.panel.launcher.data.CustomWallpaper.import(ctx, uri) }.getOrElse {
@@ -894,6 +971,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             wallpaperBitmap = bmp
+            photoLayers = null
             wallpaper = bmp.asImageBitmap()
             detectWallpaperTone()
             // Use the same photo as the phone's wallpaper so the lock screen and app transitions match.
@@ -902,10 +980,13 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { com.panel.launcher.data.CustomWallpaper.setAsSystemWallpaper(ctx, bmp) }
             }
             wallpaperStatus = null
+            preparePhotoLayers()
         }
     }
 
     fun clearWallpaper() {
+        layersJob?.cancel()
+        photoLayers = null
         com.panel.launcher.data.CustomWallpaper.clear(ctx)
         wallpaperBitmap = null
         wallpaper = null
@@ -1164,6 +1245,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     fun onPause() {
         resumed = false; pauseTick++
         visible = false
+        scrubTime = null
         tiltSensor.stop()
     }
 

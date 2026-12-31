@@ -1,0 +1,252 @@
+package com.panel.launcher.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import com.panel.launcher.LauncherViewModel
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/** How far the background and the people shift with the tilt; the difference is the depth. */
+const val BACK_SHIFT = 0.5f
+const val FRONT_SHIFT = 1f
+
+fun isSnow(code: Int) = code in 71..77 || code == 85 || code == 86
+fun isRain(code: Int) = code in 51..67 || code in 80..82 || code in 95..99
+
+/**
+ * Everything behind the icons. With a Panel photo, from back to front: the background, the
+ * weather, then the people, with the sun or moon falling across them, rain splashing on them and
+ * snow settling. Kept apart from the rest of home because it redraws constantly.
+ */
+@Composable
+fun Scenery(
+    vm: LauncherViewModel,
+    active: Boolean,
+    light: Boolean,
+    parallaxScale: Float,
+    depth: () -> Float,
+    zoom: () -> Float,
+    homeAlpha: () -> Float,
+) {
+    val tilt = LocalTilt.current
+    val density = LocalDensity.current
+    val shiftPx = with(density) { 18.dp.toPx() }
+    val blurPx = with(density) { 24.dp.toPx() }
+    val at = vm.sceneTime
+    val code = vm.sceneCode
+    val sunrise = vm.weather?.sunrise ?: 0L
+    val sunset = vm.weather?.sunset ?: 0L
+    val filter = if (vm.prefs.livingWallpaper) livingWallpaperFilter(at, sunrise, sunset) else null
+    val sun = if (vm.prefs.livingWallpaper) sceneLight(at, sunrise, sunset, code) else null
+    val layers = if (vm.prefs.livingPhoto) vm.photoLayers else null
+    val weatherOn = vm.prefs.liveWeather && code >= 0
+
+    // Snow settles slowly while it falls, and melts when it stops.
+    val snowing = weatherOn && isSnow(code)
+    LaunchedEffect(snowing, active) {
+        if (!active) return@LaunchedEffect
+        val perSecond = if (snowing) (if (vm.previewCode != null) 1f / 12f else 1f / 90f) else -1f / 15f
+        while (if (snowing) vm.snow < 1f else vm.snow > 0f) {
+            kotlinx.coroutines.delay(100)
+            vm.snow = (vm.snow + perSecond / 10f).coerceIn(0f, 1f)
+        }
+    }
+
+    fun GraphicsLayerScope.shift(amount: Float) {
+        val t = tilt()
+        // Never further than the zoom covers, or black shows at the edge.
+        val most = minOf(shiftPx, size.width * (parallaxScale - 1f) / 2f) * amount
+        translationX = -t.x * most
+        translationY = t.y * most
+    }
+
+    Box(
+        Modifier.fillMaxSize().graphicsLayer {
+            val d = depth()
+            // Moves a little with the home zoom, but never gets smaller than the screen.
+            val s = maxOf(1f, 1f + (zoom() - 1f) * 0.35f) * (1f + 0.04f * d) * parallaxScale
+            scaleX = s; scaleY = s
+            renderEffect = if (android.os.Build.VERSION.SDK_INT >= 31 && d > 0.01f && vm.wallpaper != null) {
+                androidx.compose.ui.graphics.BlurEffect(blurPx * d, blurPx * d, androidx.compose.ui.graphics.TileMode.Clamp)
+            } else null
+        },
+    ) {
+        (layers?.back ?: vm.wallpaper)?.let {
+            Image(
+                it, null, contentScale = ContentScale.Crop, colorFilter = filter,
+                modifier = Modifier.fillMaxSize().graphicsLayer { shift(if (layers != null) BACK_SHIFT else FRONT_SHIFT) },
+            )
+        }
+        if (weatherOn) {
+            WeatherEffects(
+                code, active = active, tint = if (light) Color(0xFF3A4A5A) else Color.White,
+                modifier = Modifier.graphicsLayer { alpha = homeAlpha() },
+            )
+        }
+        if (layers != null) {
+            Image(
+                layers.front, null, contentScale = ContentScale.Crop, colorFilter = filter,
+                modifier = Modifier.fillMaxSize()
+                    .graphicsLayer { shift(FRONT_SHIFT); compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        if (sun == null) return@drawWithContent
+                        // Light only where the people are (SrcAtop), brightest on the side facing it.
+                        val from = Offset(size.width * sun.x, size.height * sun.y)
+                        val colour = Color(0xFF000000.toInt() or sun.rgb)
+                        val far = if (sun.x < 0.5f) size.width else 0f
+                        drawRect(
+                            Brush.horizontalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = sun.shade * (0.4f + 1.2f * abs(sun.x - 0.5f)))),
+                                startX = from.x, endX = if (abs(far - from.x) < 1f) far + 1f else far,
+                            ),
+                            blendMode = BlendMode.SrcAtop,
+                        )
+                        drawRect(
+                            Brush.radialGradient(
+                                listOf(colour.copy(alpha = sun.glow), colour.copy(alpha = sun.glow * 0.35f), Color.Transparent),
+                                center = from, radius = size.height * 0.62f,
+                            ),
+                            blendMode = BlendMode.SrcAtop,
+                        )
+                    },
+            )
+            if (weatherOn || vm.snow > 0f) {
+                Landing(vm, layers, raining = weatherOn && isRain(code), active = active, modifier = Modifier.graphicsLayer { shift(FRONT_SHIFT) })
+            }
+        }
+    }
+}
+
+/** Rain splashing on, and snow resting on, the upper outline of the people in the photo. */
+@Composable
+private fun Landing(vm: LauncherViewModel, layers: SceneLayers, raining: Boolean, active: Boolean, modifier: Modifier) {
+    val time = remember { mutableLongStateOf(0L) }
+    LaunchedEffect(raining, active) {
+        if (!raining || !active) return@LaunchedEffect
+        val start = withFrameNanos { it } - time.longValue
+        while (true) withFrameNanos { time.longValue = it - start }
+    }
+    Canvas(modifier.fillMaxSize()) {
+        val line = layers.skyline
+        val n = line.size
+        val iw = layers.front.width.toFloat()
+        val ih = layers.front.height.toFloat()
+        // The same centre crop as the photo.
+        val s = max(size.width / iw, size.height / ih)
+        val ox = (size.width - iw * s) / 2f
+        val oy = (size.height - ih * s) / 2f
+        val step = iw * s / n
+        fun x(i: Int) = ox + (i + 0.5f) * step
+        fun y(i: Int) = oy + line[i] * ih * s
+        /** 1 where the outline is flat enough to land on, 0 where it's steep or empty. */
+        fun flat(i: Int): Float {
+            if (i < 1 || i > n - 2 || line[i] < 0f || line[i - 1] < 0f || line[i + 1] < 0f) return 0f
+            val slope = abs(y(i + 1) - y(i - 1)) / (2f * step)
+            return (1.4f - slope).coerceIn(0f, 1f)
+        }
+
+        if (raining) {
+            val t = time.longValue / 1_000_000_000f
+            val reach = 9.dp.toPx()
+            for (k in 0 until 26) {
+                val period = 0.45f + 0.35f * hash(k, 21)
+                val turn = t / period + hash(k, 22)
+                val round = floor(turn).toInt()
+                val age = turn - round
+                val i = (hash(k + round * 31, 23) * n).toInt().coerceIn(0, n - 1)
+                if (flat(i) < 0.35f || y(i) <= 0f) continue
+                // Three droplets hop up and fall back.
+                for (j in -1..1) {
+                    val dx = (j + 0.4f * (hash(k + round, 24 + j) - 0.5f)) * reach * age
+                    val dy = -reach * (1.1f - 0.3f * abs(j)) * 4f * age * (1f - age) * 0.8f
+                    drawCircle(Color.White.copy(alpha = 0.6f * (1f - age)), 1.1.dp.toPx() * (1f - 0.4f * age), Offset(x(i) + dx, y(i) + dy))
+                }
+            }
+        }
+
+        val snow = vm.snow
+        if (snow > 0f) {
+            var i = 0
+            while (i < n) {
+                if (flat(i) <= 0f) { i++; continue }
+                val from = i
+                while (i < n && flat(i) > 0f) i++
+                if (i - from < 4) continue
+                val path = Path().apply {
+                    moveTo(x(from), y(from) + 1.dp.toPx())
+                    for (k in from until i) {
+                        // Thin at both ends of a drift, a little uneven in between.
+                        val ends = minOf(1f, (k - from) / 4f, (i - 1 - k) / 4f)
+                        val lumps = 0.75f + 0.25f * sin(k * 0.55f) * sin(k * 0.21f + 1f)
+                        lineTo(x(k), y(k) - 11.dp.toPx() * snow * flat(k) * ends * lumps)
+                    }
+                    for (k in i - 1 downTo from) lineTo(x(k), y(k) + 2.dp.toPx())
+                    close()
+                }
+                drawPath(path, Color(0xFFF7FAFF).copy(alpha = 0.94f))
+            }
+        }
+    }
+}
+
+/** Snow resting on top of a rounded bar. Goes before the bar's own background. */
+fun Modifier.snowCap(vm: LauncherViewModel): Modifier = drawWithContent {
+    drawContent()
+    val snow = vm.snow
+    if (snow <= 0f || !vm.prefs.liveWeather) return@drawWithContent
+    val r = size.height / 2f
+    val from = r * 0.35f
+    val to = size.width - from
+    fun edge(x: Float): Float {
+        val inset = max(0f, max(r - x, x - (size.width - r)))
+        return r - sqrt(max(0f, r * r - inset * inset))
+    }
+    val steps = 60
+    val path = Path().apply {
+        moveTo(from, edge(from))
+        for (k in 0..steps) {
+            val x = from + (to - from) * k / steps
+            val ends = minOf(1f, k / 9f, (steps - k) / 9f)
+            val lumps = 0.78f + 0.22f * sin(k * 0.5f) * sin(k * 0.17f + 2f)
+            lineTo(x, edge(x) - 8.dp.toPx() * snow * ends * lumps)
+        }
+        for (k in steps downTo 0) {
+            val x = from + (to - from) * k / steps
+            lineTo(x, edge(x) + 2.5.dp.toPx() * snow)
+        }
+        close()
+    }
+    drawPath(path, Color(0xFFF7FAFF).copy(alpha = 0.94f))
+}
+
+/** [com.panel.launcher.data.PhotoLayers], ready for Compose. */
+class SceneLayers(
+    val back: androidx.compose.ui.graphics.ImageBitmap,
+    val front: androidx.compose.ui.graphics.ImageBitmap,
+    val skyline: FloatArray,
+)
+

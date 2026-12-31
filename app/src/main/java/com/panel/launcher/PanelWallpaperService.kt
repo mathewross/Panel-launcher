@@ -88,6 +88,7 @@ class PanelWallpaperService : WallpaperService() {
 
         private var prefs = Prefs(ctx)
         private var photo: Bitmap? = null
+        private var layers: com.panel.launcher.data.PhotoLayers? = null
         private var weather: Weather? = null
         private var next: CalEvent? = null
         private var showing = false
@@ -105,6 +106,9 @@ class PanelWallpaperService : WallpaperService() {
             textAlign = Paint.Align.CENTER
         }
         private val matrix = Matrix()
+        private val lightPaint = Paint().apply {
+            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_ATOP)
+        }
 
         private val frame = object : Runnable {
             override fun run() {
@@ -130,6 +134,7 @@ class PanelWallpaperService : WallpaperService() {
             scope.launch {
                 CustomWallpaper.version.collect {
                     photo = CustomWallpaper.load(ctx)
+                    layers = runCatching { com.panel.launcher.data.LivingPhoto.load(ctx) }.getOrNull()
                     if (Build.VERSION.SDK_INT >= 27) notifyColorsChanged()
                     draw()
                 }
@@ -230,18 +235,34 @@ class PanelWallpaperService : WallpaperService() {
             photoPaint.colorFilter = sun?.let { ColorMatrixColorFilter(ColorMatrix(it)) }
 
             val bmp = photo
+            val split = layers?.takeIf { prefs.livingPhoto }
             if (bmp != null) {
                 // Same framing and tilt as Panel's home screen, so unlocking doesn't jump.
                 canvas.drawColor(Color.BLACK)
                 val zoom = if (prefs.motionEffects) 1.08f else 1f
                 val s = max(width / bmp.width.toFloat(), height / bmp.height.toFloat()) * zoom
                 val shift = minOf(18f * density, width * (zoom - 1f) / 2f)
-                matrix.setScale(s, s)
-                matrix.postTranslate(
-                    (width - bmp.width * s) / 2f - t.x * shift,
-                    (height - bmp.height * s) / 2f + t.y * shift,
-                )
-                canvas.drawBitmap(bmp, matrix, photoPaint)
+                fun place(amount: Float) {
+                    matrix.setScale(s, s)
+                    matrix.postTranslate(
+                        (width - bmp.width * s) / 2f - t.x * shift * amount,
+                        (height - bmp.height * s) / 2f + t.y * shift * amount,
+                    )
+                }
+                if (split == null) {
+                    place(com.panel.launcher.ui.FRONT_SHIFT)
+                    canvas.drawBitmap(bmp, matrix, photoPaint)
+                } else {
+                    // Background, weather, then the people with the light on them.
+                    place(com.panel.launcher.ui.BACK_SHIFT)
+                    canvas.drawBitmap(split.back, matrix, photoPaint)
+                    drawWeather(canvas)
+                    place(com.panel.launcher.ui.FRONT_SHIFT)
+                    val layer = canvas.saveLayer(null, null)
+                    canvas.drawBitmap(split.front, matrix, photoPaint)
+                    if (prefs.livingWallpaper) drawLight(canvas, now)
+                    canvas.restoreToCount(layer)
+                }
             } else {
                 photoPaint.shader = LinearGradient(
                     0f, 0f, 0f, height.toFloat(), Color.rgb(38, 50, 78), Color.rgb(12, 14, 22), Shader.TileMode.CLAMP,
@@ -249,8 +270,28 @@ class PanelWallpaperService : WallpaperService() {
                 canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), photoPaint)
                 photoPaint.shader = null
             }
-            drawWeather(canvas)
+            if (bmp == null || split == null) drawWeather(canvas)
             if (infoAlpha > 0.02f) drawInfo(canvas, now)
+        }
+
+        /** The same sun or moon light as on Panel's home screen. */
+        private fun drawLight(canvas: Canvas, now: Long) {
+            val l = com.panel.launcher.ui.sceneLight(now, weather?.sunrise ?: 0L, weather?.sunset ?: 0L, weather?.code ?: -1)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            fun tint(rgb: Int, a: Float) = Color.argb((a.coerceIn(0f, 1f) * 255).toInt(), Color.red(rgb), Color.green(rgb), Color.blue(rgb))
+            val x = w * l.x
+            val far = if (l.x < 0.5f) w else 0f
+            lightPaint.shader = LinearGradient(
+                x, 0f, if (abs(far - x) < 1f) far + 1f else far, 0f,
+                Color.TRANSPARENT, tint(0, l.shade * (0.4f + 1.2f * abs(l.x - 0.5f))), Shader.TileMode.CLAMP,
+            )
+            canvas.drawRect(0f, 0f, w, h, lightPaint)
+            lightPaint.shader = RadialGradient(
+                x, h * l.y, h * 0.62f,
+                intArrayOf(tint(l.rgb, l.glow), tint(l.rgb, l.glow * 0.35f), tint(l.rgb, 0f)), null, Shader.TileMode.CLAMP,
+            )
+            canvas.drawRect(0f, 0f, w, h, lightPaint)
         }
 
         private fun kindOf(code: Int) = when (code) {

@@ -95,7 +95,8 @@ class Prefs(context: Context) {
     var motionEffects by bool("motion_effects", true)   // tilt parallax + glass sheen
     var rollingDigits by bool("rolling_digits", true)
     var liveWeather by bool("live_weather", true)
-    var glanceGreeting by bool("glance_greeting", true)
+    var dayRing by bool("day_ring", true)              // Glance: your day as an arc around the clock
+    var livingPhoto by bool("living_photo", true)      // weather falls behind the people in the photo
     var smartChips by bool("smart_chips", true)
     var bedsideMode by bool("bedside_mode", true)
     var bedsideKeepOn by bool("bedside_keep_on", false)

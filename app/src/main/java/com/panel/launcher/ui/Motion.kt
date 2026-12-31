@@ -62,7 +62,7 @@ fun RollingText(text: String, style: TextStyle, modifier: Modifier = Modifier) {
     }
 }
 
-private fun hash(i: Int, salt: Int): Float {
+internal fun hash(i: Int, salt: Int): Float {
     var x = i * 374761393 + salt * 668265263
     x = (x xor (x ushr 13)) * 1274126177
     return ((x xor (x ushr 16)) and 0xFFFFFF) / 16777215f

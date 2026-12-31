@@ -303,7 +303,6 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
     val tilt: () -> androidx.compose.ui.geometry.Offset = {
         if (motion) vm.tiltSensor.tilt.value else androidx.compose.ui.geometry.Offset.Zero
     }
-    val parallaxPx = with(density) { 18.dp.toPx() }
     val parallaxScale = if (motion) 1.08f else 1f
 
     // ---- Depth: the home screen blurs and sinks back while the panel, a folder or a menu is open. ----
@@ -375,6 +374,9 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
             if (lockPortrait) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     }
+
+    // Trying out some weather from Settings: show it.
+    LaunchedEffect(vm.previewTick) { if (vm.previewTick > 0) settings = false }
 
     // Pressing Home while already home closes whatever is open.
     // Leaving Panel (opening an app, notification or shortcut) closes the panel, folders, agenda
@@ -473,40 +475,11 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
         Box(Modifier.fillMaxSize().then(panelDragModifier).then(verticalDragModifier)) {
             val dockPos = vm.prefs.dockPosition
 
-            // Layer 1: Panel's own wallpaper photo, if one is chosen (otherwise the system wallpaper shows through).
-            val living = if (vm.prefs.livingWallpaper) {
-                livingWallpaperFilter(vm.now, vm.weather?.sunrise ?: 0L, vm.weather?.sunset ?: 0L)
-            } else null
-            vm.wallpaper?.let {
-                Image(
-                    it, null, contentScale = ContentScale.Crop, colorFilter = living,
-                    modifier = Modifier.fillMaxSize().graphicsLayer {
-                        // The wallpaper moves a little with the home zoom (never smaller than the
-                        // screen, so nothing shows round its edges) and blurs behind overlays.
-                        val d = depth()
-                        // Tilt parallax: the photo shifts behind the icons as you tilt the phone.
-                        val tl = tilt()
-                        val s = maxOf(1f, 1f + (homeScale.value - 1f) * 0.35f) * (1f + 0.04f * d) * parallaxScale
-                        // Never shift further than the zoom covers, or black shows at the edge.
-                        val maxShift = minOf(parallaxPx, size.width * (parallaxScale - 1f) / 2f)
-                        translationX = -tl.x * maxShift
-                        translationY = tl.y * maxShift
-                        scaleX = s; scaleY = s
-                        renderEffect = if (android.os.Build.VERSION.SDK_INT >= 31 && d > 0.01f) {
-                            androidx.compose.ui.graphics.BlurEffect(blurPx * d, blurPx * d, androidx.compose.ui.graphics.TileMode.Clamp)
-                        } else null
-                    },
-                )
-            }
-            // Live weather over the wallpaper (rain, snow, fog, storms), behind everything you touch.
-            val weatherNow = vm.weather
-            if (vm.prefs.liveWeather && weatherNow != null) {
-                WeatherEffects(
-                    weatherNow.code, active = vm.visible && !settings,
-                    tint = if (light) Color(0xFF3A4A5A) else Color.White,
-                    modifier = Modifier.graphicsLayer { alpha = homeAlpha.value },
-                )
-            }
+            // Layer 1: the photo and the weather (or the system wallpaper showing through).
+            Scenery(
+                vm, active = vm.visible && !settings, light = light, parallaxScale = parallaxScale,
+                depth = depth, zoom = { homeScale.value }, homeAlpha = { homeAlpha.value },
+            )
             CompositionLocalProvider(
                 LocalIconBounds provides { key, rect, atRest ->
                     vm.iconBounds[key] = rect
@@ -542,7 +515,7 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
                         }
                         Column(Modifier.weight(1f)) {
                             // Glance clock may stretch over the empty space above a right-hand dock.
-                            val clockLine = with(density) { (vm.prefs.glanceClockSize * 1.1f).sp.toDp() } + 8.dp
+                            val clockLine = if (vm.prefs.dayRing) 172.dp else with(density) { (vm.prefs.glanceClockSize * 1.1f).sp.toDp() } + 8.dp
                             val clockExtra = if (dockPos == DockPosition.RIGHT && railDockTop > clockLine) 80.dp else 0.dp
                             Header(vm, actions, Modifier.graphicsLayer { entranceLayer(0) }, clockExtra)
                             SmartChips(vm, Modifier.padding(top = 12.dp).graphicsLayer { entranceLayer(0) })
@@ -888,6 +861,7 @@ private fun SearchBar(
                 .widthIn(max = 340.dp)
                 .fillMaxWidth(0.82f)
                 .height(50.dp)
+                .snowCap(vm)
                 .surface(RoundedCornerShape(50), p, frost = barFrost)
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,

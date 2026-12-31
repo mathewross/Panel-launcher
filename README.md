@@ -118,7 +118,7 @@ of app panel*). It counts launches made through Panel, so no usage-access permis
 - **Back up and restore** everything to a file (Settings › Backup).
 - **Rolling clock digits**, **tilt parallax** (your Panel photo shifts and light
   glints across the glass), **live weather** (rain,
-  snow, fog, storms over the wallpaper), an app panel **cascade**, and a Glance **greeting**.
+  snow, fog, storms over the wallpaper), an app panel **cascade**.
   All can be turned off in Settings.
 
 ### Context-aware home
@@ -136,6 +136,29 @@ of app panel*). It counts launches made through Panel, so no usage-access permis
 
 - **Icons in wallpaper colours**: turns every app icon into two tones of your wallpaper's
   colour, so the whole home screen matches the photo.
+
+### Living photo
+
+Choose a Panel wallpaper photo and Panel separates the people (or main subject) from the
+background, then fills in what was behind them. From back to front it draws the background, the
+weather, then the people:
+
+- rain falls *behind* them and splashes on their heads and shoulders; storms silhouette them
+- snow slowly settles on them and on the bottom bar, and melts when it stops
+- sun and moonlight cross them through the day, and tilting the phone shows real depth
+- the live lock screen wallpaper has the same layers and light (splashes and settled snow are
+  home only)
+
+The split is made once per photo, on the phone, with Google's ML Kit (Google Play services
+downloads the model). The photo isn't uploaded. Settings › *Try it on home* previews each kind
+of weather.
+
+### Day ring
+
+In *Glance*, today is an arc around the clock from midnight to midnight: gold for daylight, a
+segment per event in its calendar's colour, blue dots for rain, and the sun or moon for now.
+Drag along it to look through the day; the clock, forecast, light and weather follow, then run
+back to now.
 
 ### Opening and closing apps
 
