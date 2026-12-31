@@ -102,6 +102,7 @@ class Prefs(context: Context) {
     var bedsideKeepOn by bool("bedside_keep_on", false)
 
     // Lock screen
+    var lockShape by string("lock_shape", "flower")           // shape round the photo on the live lock screen
     var lockInfo by bool("lock_info", false)                 // weather + next event on the live wallpaper
     var lockInfoPosition by int("lock_info_position", 62)    // percent down the screen
     var nextUpNotification by bool("next_up_notification", false)

@@ -11,9 +11,19 @@ import androidx.compose.ui.geometry.Offset
 /**
  * How far the phone is tilted from the way you're holding it, -1…1 on each axis, smoothed.
  * The resting angle adapts slowly, so it only reacts to movement, not to how you hold the phone.
- * Uses the gravity sensor (no permission); only runs while the home screen is showing.
+ * Uses the gravity sensor (no permission); only runs while home or the live wallpaper is showing.
+ * They share one, so the photo doesn't jump when one takes over from the other.
  */
-class TiltSensor(context: Context) : SensorEventListener {
+class TiltSensor private constructor(context: Context) : SensorEventListener {
+    companion object {
+        private var shared: TiltSensor? = null
+        fun get(context: Context) = shared ?: TiltSensor(context.applicationContext).also { shared = it }
+    }
+
+    private val users = mutableSetOf<Any>()
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val rest = Runnable { if (users.isEmpty()) halt() }
+
     private val sm = context.getSystemService(SensorManager::class.java)
     private val sensor: Sensor? = sm?.getDefaultSensor(Sensor.TYPE_GRAVITY) ?: sm?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
     val tilt = mutableStateOf(Offset.Zero)
@@ -21,13 +31,20 @@ class TiltSensor(context: Context) : SensorEventListener {
     private var baseY = Float.NaN
     private var running = false
 
-    fun start() {
+    fun start(user: Any) {
+        users += user
+        handler.removeCallbacks(rest)
         if (running || sensor == null) return
         running = true
         sm?.registerListener(this, sensor, SensorManager.SENSOR_DELAY_GAME)
     }
 
-    fun stop() {
+    fun stop(user: Any) {
+        // Carry on briefly, in case the other one is about to take over (unlocking, say).
+        if (users.remove(user) && users.isEmpty()) handler.postDelayed(rest, 800)
+    }
+
+    private fun halt() {
         if (!running) return
         running = false
         sm?.unregisterListener(this)

@@ -32,6 +32,8 @@ class PhotoLayers(
     val front: Bitmap,
     /** The subject's upper outline; see [PhotoFill.skyline]. */
     val skyline: FloatArray,
+    /** Where the subject is; see [PhotoFill.bounds]. */
+    val subject: FloatArray?,
 )
 
 /**
@@ -64,7 +66,7 @@ object LivingPhoto {
             val front = BitmapFactory.decodeFile(frontFile(ctx).path) ?: return@withContext null
             val back = BitmapFactory.decodeFile(backFile(ctx).path) ?: return@withContext null
             val (mask, w, h) = maskOf(front)
-            PhotoLayers(back, front, PhotoFill.skyline(mask, w, h, SAMPLES))
+            PhotoLayers(back, front, PhotoFill.skyline(mask, w, h, SAMPLES), PhotoFill.bounds(mask, w, h))
         }?.also { cached = it }
     }
 
@@ -79,7 +81,7 @@ object LivingPhoto {
             val (mask, w, h) = maskOf(front)
             val share = mask.count { it > 0.5f } / mask.size.toFloat()
             if (share < 0.01f || share > 0.9f) return@withContext null
-            PhotoLayers(fillBehind(photo, mask, w, h), front, PhotoFill.skyline(mask, w, h, SAMPLES))
+            PhotoLayers(fillBehind(photo, mask, w, h), front, PhotoFill.skyline(mask, w, h, SAMPLES), PhotoFill.bounds(mask, w, h))
         }
         lock.withLock {
             withContext(Dispatchers.IO) {
@@ -91,6 +93,15 @@ object LivingPhoto {
             cached = layers
         }
         return layers
+    }
+
+    /** The photo's background colour: the middle value along its top and upper sides. */
+    fun edgeColour(photo: Bitmap): Int {
+        val small = Bitmap.createScaledBitmap(photo, 24, 48, true)
+        val px = (0 until 24).map { small.getPixel(it, 1) } +
+            (0 until 24).flatMap { listOf(small.getPixel(0, it), small.getPixel(23, it)) }
+        fun mid(part: (Int) -> Int) = px.map(part).sorted()[px.size / 2]
+        return Color.rgb(mid(Color::red), mid(Color::green), mid(Color::blue))
     }
 
     private fun maskOf(front: Bitmap): Triple<FloatArray, Int, Int> {

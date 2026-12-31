@@ -322,7 +322,7 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
     val tilt: () -> androidx.compose.ui.geometry.Offset = {
         if (motion) vm.tiltSensor.tilt.value else androidx.compose.ui.geometry.Offset.Zero
     }
-    val parallaxScale = if (motion) 1.08f else 1f
+    val parallaxScale = com.panel.launcher.data.CustomWallpaper.ZOOM
 
     // ---- Depth: the home screen blurs and sinks back while the panel, a folder or a menu is open. ----
     val menuController = remember { ContextMenuController() }
@@ -509,8 +509,10 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
             ) {
             Box(
                 Modifier.fillMaxSize().graphicsLayer {
-                    depthLayer(homeScale.value)
-                    alpha = homeAlpha.value
+                    // Icons settle in as the lock screen's shape finishes opening.
+                    val shown = ((vm.reveal - 0.4f) / 0.6f).coerceIn(0f, 1f)
+                    depthLayer(homeScale.value * (1f + 0.08f * (1f - shown)))
+                    alpha = homeAlpha.value * shown
                 },
             ) {
             // Layer 2: everything you touch.

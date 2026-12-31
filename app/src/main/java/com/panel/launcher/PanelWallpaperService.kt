@@ -36,6 +36,7 @@ import com.panel.launcher.data.Weather
 import com.panel.launcher.data.WeatherRepository
 import com.panel.launcher.data.filterUpNext
 import com.panel.launcher.ui.Fmt
+import com.panel.launcher.ui.LockScene
 import com.panel.launcher.ui.livingWallpaperMatrix
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -84,7 +85,7 @@ class PanelWallpaperService : WallpaperService() {
         private val handler = Handler(Looper.getMainLooper())
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private val keyguard = ctx.getSystemService(KeyguardManager::class.java)
-        private val tilt = TiltSensor(ctx)
+        private val tilt = TiltSensor.get(ctx)
 
         private var prefs = Prefs(ctx)
         private var photo: Bitmap? = null
@@ -95,6 +96,9 @@ class PanelWallpaperService : WallpaperService() {
         private var width = 0
         private var height = 0
         private var infoAlpha = 0f
+        private var surround = 0
+        /** When the shape started springing in, as the screen woke (uptime ms). */
+        private var arrivedAt = 0L
         private var lastX = 0f
         private var lastY = 0f
         private var lastMinute = -1L
@@ -106,6 +110,8 @@ class PanelWallpaperService : WallpaperService() {
             textAlign = Paint.Align.CENTER
         }
         private val matrix = Matrix()
+        private val framePath = android.graphics.Path()
+        private val framePaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val lightPaint = Paint().apply {
             xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_ATOP)
         }
@@ -114,12 +120,12 @@ class PanelWallpaperService : WallpaperService() {
             override fun run() {
                 if (!showing) return
                 if (needsRedraw()) draw()
-                handler.postDelayed(this, if (moving()) 33L else 1_000L)
+                handler.postDelayed(this, if (animating()) 8L else if (moving()) 33L else if (LockScene.closed) 100L else 1_000L)
             }
         }
 
         private val unlocked = object : BroadcastReceiver() {
-            override fun onReceive(c: Context, i: Intent) = kick()
+            override fun onReceive(c: Context, i: Intent) { openShape(); kick() }
         }
 
         override fun onCreate(surfaceHolder: SurfaceHolder?) {
@@ -135,7 +141,9 @@ class PanelWallpaperService : WallpaperService() {
                 CustomWallpaper.version.collect {
                     photo = CustomWallpaper.load(ctx)
                     layers = runCatching { com.panel.launcher.data.LivingPhoto.load(ctx) }.getOrNull()
+                    surround = photo?.let { LockScene.surround(com.panel.launcher.data.LivingPhoto.edgeColour(it)) } ?: 0
                     if (Build.VERSION.SDK_INT >= 27) notifyColorsChanged()
+                    if (showing) closeShape()
                     draw()
                 }
             }
@@ -144,7 +152,7 @@ class PanelWallpaperService : WallpaperService() {
         override fun onDestroy() {
             showing = false
             handler.removeCallbacksAndMessages(null)
-            tilt.stop()
+            tilt.stop(this)
             scope.cancel()
             runCatching { ctx.unregisterReceiver(unlocked) }
             super.onDestroy()
@@ -165,12 +173,13 @@ class PanelWallpaperService : WallpaperService() {
         override fun onVisibilityChanged(visible: Boolean) {
             showing = visible
             handler.removeCallbacks(frame)
-            if (!visible) { tilt.stop(); return }
+            if (!visible) { tilt.stop(this); return }
             // Settings, weather and events may have changed since we were last on screen.
             prefs = Prefs(ctx)
             weather = Weather.fromJson(prefs.weatherCache)
                 ?.takeIf { System.currentTimeMillis() - it.fetchedAt < 3 * 60 * 60_000L }
-            if (prefs.motionEffects) tilt.start()
+            if (prefs.motionEffects) tilt.start(this)
+            closeShape()
             infoAlpha = if (infoWanted()) 1f else 0f
             next = null
             if (prefs.lockInfo) scope.launch {
@@ -187,6 +196,31 @@ class PanelWallpaperService : WallpaperService() {
             return photo?.let { WallpaperColors.fromBitmap(it) }
         }
 
+        /** Sent by Android; the unlock signal arrives as the lock screen starts to leave. */
+        override fun onCommand(action: String?, x: Int, y: Int, z: Int, extras: android.os.Bundle?, resultRequested: Boolean): android.os.Bundle? {
+            if (action == "android.wallpaper.keyguardgoingaway") { openShape(); kick() }
+            return super.onCommand(action, x, y, z, extras, resultRequested)
+        }
+
+        // -------------------------------------------------------------- the lock screen's shape
+
+        private fun closeShape() {
+            if (isPreview || prefs.lockShape == "none" || photo == null || keyguard?.isKeyguardLocked != true) return
+            val now = SystemClock.uptimeMillis()
+            val before = LockScene.closed
+            LockScene.close(now)
+            if (LockScene.closed && !before) arrivedAt = now
+        }
+
+        private fun openShape() {
+            if (LockScene.closed) LockScene.open(SystemClock.uptimeMillis())
+        }
+
+        private fun animating(): Boolean {
+            val now = SystemClock.uptimeMillis()
+            return (LockScene.closed && now - arrivedAt < 600L) || (!LockScene.closed && LockScene.progress(now) < 1f)
+        }
+
         // -------------------------------------------------------------- when to draw
 
         private fun kick() {
@@ -199,9 +233,15 @@ class PanelWallpaperService : WallpaperService() {
         private fun moving() = prefs.motionEffects || weatherKind() != 0 || fading()
         private fun fading() = abs(infoAlpha - (if (infoWanted()) 1f else 0f)) > 0.01f
 
+        private var settled = true
+
         private fun needsRedraw(): Boolean {
             val t = tilt.tilt.value
             val minute = System.currentTimeMillis() / 60_000
+            // In case Android didn't say it was unlocking.
+            if (LockScene.closed && keyguard?.isKeyguardLocked == false) openShape()
+            if (animating()) { settled = false; return true }
+            if (!settled) { settled = true; return true } // one last frame, fully at rest
             return weatherKind() != 0 || fading() || minute != lastMinute ||
                 abs(t.x - lastX) > 0.003f || abs(t.y - lastY) > 0.003f
         }
@@ -234,14 +274,24 @@ class PanelWallpaperService : WallpaperService() {
             } else null
             photoPaint.colorFilter = sun?.let { ColorMatrixColorFilter(ColorMatrix(it)) }
 
+            val clock = SystemClock.uptimeMillis()
+            val shaped = photo != null && prefs.lockShape != "none"
+            // The preview in Android's wallpaper picker shows the shape too.
+            val open = if (!shaped) 1f else if (isPreview) 0f else LockScene.progress(clock)
             val bmp = photo
             val split = layers?.takeIf { prefs.livingPhoto }
             if (bmp != null) {
                 // Same framing and tilt as Panel's home screen, so unlocking doesn't jump.
                 canvas.drawColor(Color.BLACK)
-                val zoom = if (prefs.motionEffects) 1.08f else 1f
+                val zoom = CustomWallpaper.ZOOM
                 val s = max(width / bmp.width.toFloat(), height / bmp.height.toFloat()) * zoom
                 val shift = minOf(18f * density, width * (zoom - 1f) / 2f)
+                val framed = canvas.save()
+                val f = LockScene.framing(
+                    width.toFloat(), height.toFloat(), bmp.width * s, bmp.height * s, split?.subject, 18f * density, open,
+                )
+                canvas.translate(f.dx, f.dy)
+                canvas.scale(f.scale, f.scale, width / 2f, height / 2f)
                 fun place(amount: Float) {
                     matrix.setScale(s, s)
                     matrix.postTranslate(
@@ -263,6 +313,7 @@ class PanelWallpaperService : WallpaperService() {
                     if (prefs.livingWallpaper) drawLight(canvas, now)
                     canvas.restoreToCount(layer)
                 }
+                canvas.restoreToCount(framed)
             } else {
                 photoPaint.shader = LinearGradient(
                     0f, 0f, 0f, height.toFloat(), Color.rgb(38, 50, 78), Color.rgb(12, 14, 22), Shader.TileMode.CLAMP,
@@ -271,6 +322,19 @@ class PanelWallpaperService : WallpaperService() {
                 photoPaint.shader = null
             }
             if (bmp == null || split == null) drawWeather(canvas)
+            if (open < 1f) {
+                val size = if (open > 0f || isPreview) 1f else LockScene.arrive((clock - arrivedAt) / 600f)
+                val o = LockScene.outline(prefs.lockShape, width.toFloat(), height.toFloat(), open, size)
+                framePath.rewind()
+                framePath.fillType = android.graphics.Path.FillType.EVEN_ODD
+                framePath.addRect(0f, 0f, width.toFloat(), height.toFloat(), android.graphics.Path.Direction.CW)
+                framePath.moveTo(o[0], o[1])
+                for (i in 1 until o.size / 2) framePath.lineTo(o[i * 2], o[i * 2 + 1])
+                framePath.close()
+                framePaint.color = surround
+                framePaint.colorFilter = photoPaint.colorFilter
+                canvas.drawPath(framePath, framePaint)
+            }
             if (infoAlpha > 0.02f) drawInfo(canvas, now)
         }
 
@@ -313,6 +377,7 @@ class PanelWallpaperService : WallpaperService() {
             val kind = weatherKind()
             if (kind == 0) return
             val time = (SystemClock.uptimeMillis() % 3_600_000L) / 1000f
+            val heavy = weather?.code in setOf(65, 67, 82, 75, 86, 97, 99)
             val w = width.toFloat()
             val h = height.toFloat()
             val tint = if (isLightAt(0.3f)) Color.rgb(58, 74, 90) else Color.WHITE
@@ -323,14 +388,14 @@ class PanelWallpaperService : WallpaperService() {
                     val len = if (kind == 1) h * 0.018f else h * 0.035f
                     val speed = if (kind == 1) 0.55f else 1.1f
                     fxPaint.strokeWidth = if (kind == 1) 1.5f else 2.2f
-                    for (i in 0 until if (kind == 1) 40 else 70) {
+                    for (i in 0 until if (kind == 1) 40 else if (heavy) 110 else 70) {
                         val y = ((time * speed * (0.7f + 0.6f * rnd(i, 1)) * h + rnd(i, 2) * h) % (h + len)) - len
                         val x = (rnd(i, 3) * w + y * 0.12f + w) % w
                         fxPaint.alpha = ((0.18f + 0.22f * rnd(i, 4)) * 255).toInt()
                         canvas.drawLine(x, y, x + len * 0.12f, y + len, fxPaint)
                     }
                 }
-                3 -> for (i in 0 until 55) {
+                3 -> for (i in 0 until if (heavy) 90 else 55) {
                     val y = (time * (0.06f + 0.08f * rnd(i, 1)) * h + rnd(i, 2) * h) % h
                     val x = rnd(i, 3) * w + sin(time * (0.6f + rnd(i, 5)) + i) * w * 0.02f
                     fxPaint.alpha = ((0.35f + 0.35f * rnd(i, 6)) * 255).toInt()
@@ -369,7 +434,8 @@ class PanelWallpaperService : WallpaperService() {
                 next?.takeIf { it.end > now }?.let { "${it.title} · ${Fmt.relative(ctx, it, now)}" },
             )
             if (lines.isEmpty()) return
-            val at = prefs.lockInfoPosition / 100f
+            // Below the shape, if there is one.
+            val at = max(prefs.lockInfoPosition / 100f, if (LockScene.closed) 0.76f else 0f)
             val light = isLightAt(at)
             textPaint.color = if (light) Color.rgb(28, 28, 30) else Color.WHITE
             textPaint.alpha = (infoAlpha * 235).toInt().coerceIn(0, 255)

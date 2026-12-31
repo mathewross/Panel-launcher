@@ -113,7 +113,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             }
             wallpaperStatus = if (layers == null) "No clear person or subject found, so this photo stays flat." else null
             photoLayers = layers?.let {
-                com.panel.launcher.ui.SceneLayers(it.back.asImageBitmap(), it.front.asImageBitmap(), it.skyline)
+                com.panel.launcher.ui.SceneLayers(it.back.asImageBitmap(), it.front.asImageBitmap(), it.skyline, it.subject)
             }
         }
     }
@@ -135,6 +135,28 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         previewCode = code
         previewTick++
         previewJob = viewModelScope.launch { delay(25_000); previewCode = null }
+    }
+
+    /** How far the lock screen's shape has opened: 0 = shape only, 1 = the normal home screen. */
+    var reveal by androidx.compose.runtime.mutableFloatStateOf(1f); private set
+    /** Bumped when there's an opening to follow. */
+    var revealTick by mutableStateOf(0); private set
+
+    fun followReveal(): Boolean {
+        val now = android.os.SystemClock.uptimeMillis()
+        // Home is showing, so the phone is unlocked: never leave the icons waiting.
+        if (com.panel.launcher.ui.LockScene.closed) com.panel.launcher.ui.LockScene.open(now)
+        reveal = com.panel.launcher.ui.LockScene.progress(now)
+        if (reveal < 1f) { if (!revealing) { revealing = true; revealTick++ } } else revealing = false
+        return revealing
+    }
+    private var revealing = false
+
+    /** Shows the lock screen's shape on home for a moment, then opens it. */
+    fun previewLockShape() {
+        previewTick++
+        com.panel.launcher.ui.LockScene.open(android.os.SystemClock.uptimeMillis(), after = 1_600)
+        followReveal()
     }
 
     /** Weather code for the scene, or -1 if unknown. */
@@ -751,7 +773,9 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         refreshStatus()
         resumed = true
         visible = true
-        if (prefs.motionEffects) tiltSensor.start() else tiltSensor.stop()
+        if (prefs.motionEffects) tiltSensor.start(this) else tiltSensor.stop(this)
+        // Coming from the lock screen: carry on opening its shape from wherever it has got to.
+        followReveal()
         resumeTick++
         now = System.currentTimeMillis()
         media.refreshMode()
@@ -1260,13 +1284,13 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     /** Whether the home screen is showing (drives live effects, which pause otherwise). */
     var visible by mutableStateOf(false); private set
 
-    val tiltSensor = com.panel.launcher.data.TiltSensor(app)
+    val tiltSensor = com.panel.launcher.data.TiltSensor.get(app)
 
     fun onPause() {
         resumed = false; pauseTick++
         visible = false
         scrubTime = null
-        tiltSensor.stop()
+        tiltSensor.stop(this)
     }
 
     private var launchJob: Job? = null

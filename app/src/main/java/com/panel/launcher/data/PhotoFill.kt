@@ -81,6 +81,15 @@ object PhotoFill {
         }
     }
 
+    /** Left, top, right and bottom of the subject, as fractions of the photo; null if it's empty. */
+    fun bounds(mask: FloatArray, w: Int, h: Int): FloatArray? {
+        // Ignore stray specks: a row or column counts once a fair bit of it is covered.
+        val cols = (0 until w).filter { x -> (0 until h).count { mask[it * w + x] > 0.5f } > h * 0.02f }
+        val rows = (0 until h).filter { y -> (0 until w).count { mask[y * w + it] > 0.5f } > w * 0.02f }
+        if (cols.isEmpty() || rows.isEmpty()) return null
+        return floatArrayOf(cols.first() / w.toFloat(), rows.first() / h.toFloat(), (cols.last() + 1f) / w, (rows.last() + 1f) / h)
+    }
+
     /**
      * The upper outline of the subject, as [n] heights from left to right (0 = top of the photo,
      * 1 = bottom), or -1 where there's nothing. Rain splashes and snow settles along it.

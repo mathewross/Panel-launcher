@@ -170,6 +170,11 @@ animation is set by Android. No special permission is involved.
 
 ### Lock screen
 
+With Panel's live wallpaper on the lock screen, your photo sits in a **shape** (Flower, Circle,
+Cookie, Clover, Arch or None) that springs in when the screen wakes. Unlocking opens it out until
+it becomes the home screen, and the icons settle in. Settings › *Lock screen* previews it. Android
+turns off its own lock screen photo effects for live wallpapers, so this is Panel's version.
+
 Android doesn't let apps change the lock screen's clock, notifications or unlock, so Panel works
 with the real one (Settings › *Lock screen*):
 

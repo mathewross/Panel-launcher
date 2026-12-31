@@ -47,10 +47,32 @@ object CustomWallpaper {
         version.value++
     }
 
-    /** Optionally also use the photo as the phone's own wallpaper (home + lock screen). */
+    /**
+     * How much Android enlarges still wallpapers. Panel zooms its own photo by the same amount
+     * (which leaves room for the tilt), so the lock screen and home line up.
+     */
+    val ZOOM: Float by lazy {
+        runCatching {
+            val r = android.content.res.Resources.getSystem()
+            r.getFloat(r.getIdentifier("config_wallpaperMaxScale", "dimen", "android"))
+        }.getOrDefault(1.10f).coerceIn(1.05f, 1.2f)
+    }
+
+    /**
+     * Optionally also use the photo as the phone's own wallpaper (home + lock screen). It's cut to
+     * the screen's shape first: Android would show the left of a wider photo, not the middle.
+     */
     suspend fun setAsSystemWallpaper(ctx: Context, bmp: Bitmap) = withContext(Dispatchers.IO) {
+        val m = android.util.DisplayMetrics()
+        @Suppress("DEPRECATION")
+        ctx.getSystemService(android.hardware.display.DisplayManager::class.java)
+            .getDisplay(android.view.Display.DEFAULT_DISPLAY).getRealMetrics(m)
+        val screen = minOf(m.widthPixels, m.heightPixels) / max(m.widthPixels, m.heightPixels).toFloat()
+        val w = minOf(bmp.width, (bmp.height * screen).toInt())
+        val h = minOf(bmp.height, (bmp.width / screen).toInt())
+        val middle = Bitmap.createBitmap(bmp, (bmp.width - w) / 2, (bmp.height - h) / 2, w, h)
         WallpaperManager.getInstance(ctx).setBitmap(
-            bmp, null, true, WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK,
+            middle, null, true, WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK,
         )
     }
 }

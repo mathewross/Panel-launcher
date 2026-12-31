@@ -230,7 +230,7 @@ private fun SettingsBody(
     Group("Look") {
         SwitchRow("Pixel font (Google Sans)", p.pixelFont) { p.pixelFont = it }
         Divider()
-        SwitchRow("Tilt effects", p.motionEffects) { p.motionEffects = it; if (it) vm.tiltSensor.start() else vm.tiltSensor.stop() }
+        SwitchRow("Tilt effects", p.motionEffects) { p.motionEffects = it; if (it) vm.tiltSensor.start(vm) else vm.tiltSensor.stop(vm) }
         Text(
             "Your Panel wallpaper shifts behind the icons and light glints across the glass as you tilt the phone.",
             color = Subtle, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
@@ -455,11 +455,22 @@ private fun SettingsBody(
             when {
                 vm.wallpaper == null -> "Choose a wallpaper photo above first, then come back here."
                 live -> "Tap to change it. It follows the tilt, live weather and living wallpaper switches."
-                else -> "Not on yet: your lock screen is showing your phone's own wallpaper. Tap here, then " +
-                    "Set wallpaper › Lock screen. Tilt, rain and the text below only work once this is done."
+                else -> "Not on yet: your lock screen is showing a still picture. Tap here, then Set wallpaper › " +
+                    "Home and lock screens. The shape, tilt, rain and text below only work once this is done."
             },
             if (live) null else Blue,
         ) { if (vm.wallpaper == null) pickWallpaper() else vm.openLiveWallpaperPicker(ctx) }
+        Divider()
+        ChoiceRow("Photo shape", LockScene.shapes.map { it.second to it.first }, p.lockShape) {
+            p.lockShape = it
+            if (it != "none" && vm.wallpaper != null) vm.previewLockShape()
+        }
+        if (p.lockShape != "none" && vm.wallpaper != null) ActionRow("Try the unlock animation", "Shows it on your home screen", Blue) { vm.previewLockShape() }
+        Text(
+            (if (!live) "Waiting for Panel's live wallpaper (above). " else "") +
+                "Frames your photo in a shape while the phone is locked. When you unlock, it opens out into the home screen.",
+            color = Subtle, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+        )
         Divider()
         SwitchRow("Show weather & next event", p.lockInfo) { p.lockInfo = it }
         Text(

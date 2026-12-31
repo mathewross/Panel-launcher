@@ -87,8 +87,8 @@ fun WeatherEffects(code: Int, active: Boolean, tint: Color, modifier: Modifier =
     val time = remember { mutableLongStateOf(0L) }
     LaunchedEffect(active) {
         if (!active) return@LaunchedEffect
-        val start = withFrameNanos { it } - time.longValue
-        while (true) withFrameNanos { time.longValue = it - start }
+        // The phone's own clock, so drops carry on where the live wallpaper had them.
+        while (true) withFrameNanos { time.longValue = it % 3_600_000_000_000L }
     }
     Canvas(modifier.fillMaxSize()) {
         val t = time.longValue / 1_000_000_000f

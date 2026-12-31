@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -75,6 +76,14 @@ fun Scenery(
         }
     }
 
+    // Unlocking: the lock screen's shape opens up into the home screen.
+    LaunchedEffect(vm.revealTick) { while (vm.followReveal()) withFrameNanos { } }
+    val shape = vm.prefs.lockShape
+    val photo = vm.wallpaper
+    val surround = remember(photo) {
+        photo?.let { Color(LockScene.surround(com.panel.launcher.data.LivingPhoto.edgeColour(it.asAndroidBitmap()))) }
+    }
+
     fun GraphicsLayerScope.shift(amount: Float) {
         val t = tilt()
         // Never further than the zoom covers, or black shows at the edge.
@@ -88,7 +97,13 @@ fun Scenery(
             val d = depth()
             // Moves a little with the home zoom, but never gets smaller than the screen.
             val s = maxOf(1f, 1f + (zoom() - 1f) * 0.35f) * (1f + 0.04f * d) * parallaxScale
-            scaleX = s; scaleY = s
+            val open = vm.reveal
+            if (open < 1f && photo != null) {
+                val fit = maxOf(size.width / photo.width, size.height / photo.height) * parallaxScale
+                val f = LockScene.framing(size.width, size.height, photo.width * fit, photo.height * fit, layers?.subject, shiftPx, open)
+                scaleX = s * f.scale; scaleY = s * f.scale
+                translationX = f.dx; translationY = f.dy
+            } else { scaleX = s; scaleY = s }
             renderEffect = if (android.os.Build.VERSION.SDK_INT >= 31 && d > 0.01f && vm.wallpaper != null) {
                 androidx.compose.ui.graphics.BlurEffect(blurPx * d, blurPx * d, androidx.compose.ui.graphics.TileMode.Clamp)
             } else null
@@ -138,6 +153,19 @@ fun Scenery(
                 Landing(vm, layers, raining = weatherOn && isRain(code), active = active, modifier = Modifier.graphicsLayer { shift(FRONT_SHIFT) })
             }
         }
+    }
+    if (surround != null) Canvas(Modifier.fillMaxSize()) {
+        val open = vm.reveal
+        if (open >= 1f || shape == "none") return@Canvas
+        val o = LockScene.outline(shape, size.width, size.height, open)
+        val frame = Path().apply {
+            fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+            addRect(androidx.compose.ui.geometry.Rect(Offset.Zero, size))
+            moveTo(o[0], o[1])
+            for (i in 1 until o.size / 2) lineTo(o[i * 2], o[i * 2 + 1])
+            close()
+        }
+        drawPath(frame, surround, colorFilter = filter)
     }
 }
 
@@ -248,5 +276,6 @@ class SceneLayers(
     val back: androidx.compose.ui.graphics.ImageBitmap,
     val front: androidx.compose.ui.graphics.ImageBitmap,
     val skyline: FloatArray,
+    val subject: FloatArray?,
 )
 
