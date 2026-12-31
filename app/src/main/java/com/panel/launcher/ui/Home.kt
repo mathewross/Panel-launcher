@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.windowInsetsPadding
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -218,15 +219,17 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
     val view = LocalView.current
     val flight = remember { Animatable(0f) }
     val wave = remember { LandingWave() }
-    val pace = when (vm.prefs.animationStyle) { "quick" -> 0.7f; "cinematic" -> 1.7f; else -> 1f }
-    // While hidden behind the app it waits part-shrunk, so coming back never flashes a full screen.
-    val flightNow: () -> Float = {
-        when {
-            vm.flying == null -> 0f
-            vm.flyingParked -> 0.62f
-            else -> flight.value
-        }
+    val morph = MorphPace.of(vm.prefs.animationStyle)
+    val pace = morph.slow
+    val flightNow: () -> Float = { if (vm.flying == null) 0f else flight.value }
+    /** Sends the wave out from an icon that an app has just landed in. */
+    fun ripple(from: androidx.compose.ui.geometry.Offset, after: Long) = animScope.launch {
+        kotlinx.coroutines.delay(after)
+        wave.origin = from
+        wave.progress.snapTo(0f)
+        wave.progress.animateTo(1f, tween((720 * pace).toInt(), easing = androidx.compose.animation.core.LinearOutSlowInEasing))
     }
+    /** Shrinks the growing icon back, for when the app didn't open or was left straight away. */
     fun land() {
         val f = vm.flying ?: return
         if (f.landing != null) return
@@ -239,16 +242,10 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
         }
         animScope.launch {
             flight.snapTo(start)
-            vm.flyingParked = false
-            flight.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 230f / (pace * pace)))
+            flight.animateTo(0f, spring(dampingRatio = 1f, stiffness = 230f / (pace * pace)))
             if (vm.flying === f) vm.flying = null
         }
-        if (target != null) animScope.launch {
-            kotlinx.coroutines.delay((190 * pace).toLong())
-            wave.origin = target.rect.center
-            wave.progress.snapTo(0f)
-            wave.progress.animateTo(1f, tween((720 * pace).toInt(), easing = androidx.compose.animation.core.LinearOutSlowInEasing))
-        }
+        if (target != null) ripple(target.rect.center, (190 * pace).toLong())
         animScope.launch { homeScale.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = 200f / (pace * pace))) }
         animScope.launch { homeAlpha.animateTo(1f, tween(160)) }
         entrance.forEach { e -> animScope.launch { e.animateTo(1f, tween(160)) } }
@@ -266,11 +263,11 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
         if (vm.flying != null) {
             animScope.launch {
                 flight.snapTo(0f)
-                flight.animateTo(1f, tween((430 * pace).toInt(), easing = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.1f, 1f)))
+                flight.animateTo(1f, tween(morph.grow, easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.1f, 1f)))
             }
             // Home sinks back behind the growing app.
-            animScope.launch { homeScale.animateTo(0.88f, tween((430 * pace).toInt())) }
-            kotlinx.coroutines.delay((1000 * pace).toLong())
+            animScope.launch { homeScale.animateTo(0.92f, tween(morph.grow)) }
+            kotlinx.coroutines.delay(1000 + morph.openAfter)
             if (vm.resumed) land() // the app didn't open
             return@LaunchedEffect
         }
@@ -283,13 +280,35 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
     }
     LaunchedEffect(vm.resumeTick) {
         val f = vm.flying
-        if (f != null) land()
+        val from = vm.behind
+        vm.behind = null
+        if (vm.arriving != null) {
+            // Android is flying the app into its icon, so the icon has to be in its place already.
+            homeScale.snapTo(1f); homeAlpha.snapTo(1f)
+            entrance.forEach { it.snapTo(1f) }
+        } else if (f != null) land()
+        else if (from != null && vm.prefs.openAnimation) {
+            // Came back some other way (the Back gesture, say).
+            restoreHome(cascade = false)
+            vm.landingFor(from)?.let { ripple(it.rect.center, 60) }
+        }
         else if (homeAlpha.value < 1f) restoreHome(cascade = vm.prefs.openAnimation)
         else if (!homeAtRest()) restoreHome(cascade = false)
         // Safety net: whatever happened, be fully back to normal shortly after returning.
         kotlinx.coroutines.delay((1500 * maxOf(1f, pace)).toLong())
-        if (vm.resumed && f != null && vm.flying === f) { vm.flying = null; vm.flyingParked = false }
+        if (vm.resumed && f != null && vm.flying === f) vm.flying = null
         if (vm.resumed && !homeAtRest()) restoreHome(cascade = false)
+    }
+    // An app flying into its icon: show the real icon again once it's there, with a wave.
+    LaunchedEffect(vm.arriving) {
+        val a = vm.arriving ?: return@LaunchedEffect
+        if (vm.prefs.openAnimation) ripple(a.spot.rect.center, 280)
+        // Android says when it's finished; don't wait for ever if it doesn't.
+        kotlinx.coroutines.withTimeoutOrNull(900) { androidx.compose.runtime.snapshotFlow { a.landed }.first { it } }
+        a.landed = true
+        // Keep the flying copy for a moment, so there's no blink as the real icon appears.
+        kotlinx.coroutines.delay(50)
+        if (vm.arriving === a) vm.arriving = null
     }
     val entranceLayer: androidx.compose.ui.graphics.GraphicsLayerScope.(Int) -> Unit = { i ->
         val e = entrance[i].value
@@ -485,7 +504,7 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
                     vm.iconBounds[key] = rect
                     if (atRest) vm.homeBounds[key] = rect
                 },
-                LocalFlyingIcon provides { vm.flying?.app?.key },
+                LocalFlyingIcon provides { vm.flying?.app?.key ?: vm.arriving?.takeIf { it.spot.own && !it.landed }?.app?.key },
                 LocalLandingWave provides wave,
             ) {
             Box(
@@ -620,6 +639,7 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
             ContextMenuOverlay(menuController)
 
             vm.flying?.let { AppMorph(it, flightNow) }
+            vm.arriving?.let { a -> androidx.compose.runtime.key(a) { ArrivingIcon(a) } }
         }
 
         folderPickFor?.let { app -> FolderPickerDialog(vm, app) { folderPickFor = null } }

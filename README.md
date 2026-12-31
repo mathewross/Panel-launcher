@@ -162,10 +162,11 @@ back to now.
 
 ### Opening and closing apps
 
-The icon you tap grows into the app while home blurs and sinks back. When you return, the app
-shrinks into its icon (or the folder it lives in) and a small wave runs out through the icons
-around it. Settings › *App animations*: Off, Quick, Fluid or Cinematic. Panel draws this itself;
-Android's own closing animation for the gesture still plays first and can't be changed by apps.
+The icon you tap grows to fill the screen while home blurs and sinks back, then the app fades in
+over it. When you swipe home, Android asks Panel where the app's icon is and flies the real app
+window into it (or into the folder it lives in), and a small wave runs out through the icons
+around it. Settings › *App animations*: Off, Quick, Fluid or Cinematic. The speed of the closing
+animation is set by Android. No special permission is involved.
 
 ### Lock screen
 
@@ -197,9 +198,7 @@ with the real one (Settings › *Lock screen*):
 - **Icons**: Original, Pixel-style *Themed* (Material You colours, Android 13+), or any
   Nova/ADW-format **icon pack** from the Play Store.
 - **Motion**: icons squish when pressed, apps open out of their icon, the home screen pushes
-  away, and on return it springs back with the boxes, grid and dock cascading in. Folders open out of their icon. The app's "shrink back into the icon"
-  close animation is reserved by Android for the phone's built-in launcher, so no
-  downloaded launcher can do it.
+  away, and on return it springs back with the boxes, grid and dock cascading in. Folders open out of their icon.
 - **Gestures**: swipe down anywhere for notifications, swipe up for the app panel. The home
   screen can stay portrait even with auto-rotate on.
 - **Pixel font** (Google Sans) throughout, on by default.

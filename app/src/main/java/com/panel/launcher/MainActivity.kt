@@ -64,6 +64,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
+        vm.onSwipedHome(GestureLanding.from(intent))
         homePresses.intValue++
     }
 }

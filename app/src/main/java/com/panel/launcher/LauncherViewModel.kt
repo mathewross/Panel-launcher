@@ -1211,10 +1211,30 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     /** The app currently growing out of its icon, open, or landing again; null at rest. */
     var flying by mutableStateOf<com.panel.launcher.ui.FlyingApp?>(null)
 
-    /** Set while Panel is fully hidden behind an app, ready to land it on return. */
-    var flyingParked by mutableStateOf(false)
+    /** The app Android is flying back into its icon right now, after a swipe home. */
+    var arriving by mutableStateOf<com.panel.launcher.ui.ArrivingApp?>(null)
 
-    fun onStopped() { if (flying != null) flyingParked = true }
+    /** The app opened from Panel that's now covering it, so its icon can react on return. */
+    var behind: AppEntry? = null
+
+    fun onStopped() {
+        // The app covers everything now; be back to normal underneath, ready to return.
+        flying?.let { behind = it.app }
+        flying = null
+    }
+
+    /** Swiped home: if Android asked where the closing app's icon is, answer straight away. */
+    fun onSwipedHome(landing: GestureLanding?) {
+        arriving = null
+        if (landing == null) return
+        flying = null
+        behind = null
+        val app = apps.firstOrNull { it.component == landing.component && it.user == landing.user }
+            ?: apps.firstOrNull { it.packageName == landing.component.packageName && it.user == landing.user }
+            ?: return
+        val spot = landingFor(app) ?: return // not on home: Android uses its own ending
+        arriving = com.panel.launcher.ui.ArrivingApp(app, spot, landing).also { it.answer(null) }
+    }
 
     private fun android.graphics.Rect.toCompose() = androidx.compose.ui.geometry.Rect(
         left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat(),
@@ -1249,24 +1269,37 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         tiltSensor.stop()
     }
 
+    private var launchJob: Job? = null
+
     /** Opens [app]. [fromHome]: tapped on the home screen itself, not in the app panel or a folder. */
     fun launch(app: AppEntry, fromHome: Boolean = false) {
         val bounds = (if (fromHome) homeBounds[app.key] else null) ?: iconBounds[app.key]
-        flyingParked = false
+        arriving = null
+        behind = null
         flying = if (prefs.openAnimation && bounds != null && bounds.width() > 0 && bounds.height() > 0) {
             com.panel.launcher.ui.FlyingApp(app, bounds.toCompose(), repo.startColor(app))
         } else null
-        // Panel draws the icon growing; Android only fades the app in over the end of it.
-        val options = if (flying != null) {
-            val (enter, hold) = when (prefs.animationStyle) {
-                "quick" -> R.anim.app_in_quick to R.anim.home_hold_quick
-                "cinematic" -> R.anim.app_in_cinematic to R.anim.home_hold_cinematic
-                else -> R.anim.app_in_fluid to R.anim.home_hold_fluid
-            }
-            android.app.ActivityOptions.makeCustomAnimation(ctx, enter, hold).toBundle()
-        } else null
-        repo.launch(app, bounds, options)
         launchTick++
+        launchJob?.cancel()
+        if (flying == null || !android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            repo.launch(app, bounds)
+        } else {
+            // Android ignores custom animations when a home screen opens another app, and would play
+            // its own over the top of ours. So let the icon fill most of the screen first, then
+            // open the app "growing" from full size, which leaves just a plain fade.
+            launchJob = viewModelScope.launch {
+                delay(com.panel.launcher.ui.MorphPace.of(prefs.animationStyle).openAfter)
+                val screen = ctx.resources.displayMetrics
+                val full = ctx.getSystemService(android.view.WindowManager::class.java).let {
+                    if (android.os.Build.VERSION.SDK_INT >= 30) it.maximumWindowMetrics.bounds
+                    else android.graphics.Rect(0, 0, screen.widthPixels, screen.heightPixels)
+                }
+                val options = android.app.ActivityOptions.makeScaleUpAnimation(
+                    android.view.View(ctx), 0, 0, full.width(), full.height(),
+                )
+                repo.launch(app, bounds, options.toBundle())
+            }
+        }
         // Remember for the "Recent" row (only launches through Panel; no usage-access permission).
         prefs.recentApps = (listOf(app.key) + prefs.recentApps.filter { it != app.key }).take(12)
         recordLaunch(app.key)
