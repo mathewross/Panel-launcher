@@ -1122,10 +1122,32 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- Launch animation & home-screen motion ----------
 
-    /** Supplies the window's root view (set by MainActivity) for "grow out of the icon" launches. */
-    var hostView: (() -> android.view.View?)? = null
     /** Where each app icon currently sits on screen, recorded as the icons are laid out. */
     val iconBounds = HashMap<String, android.graphics.Rect>()
+    /** The same, for icons on the home screen itself (grid, folders, dock): where apps land. */
+    val homeBounds = HashMap<String, android.graphics.Rect>()
+
+    /** The app currently growing out of its icon, open, or landing again; null at rest. */
+    var flying by mutableStateOf<com.panel.launcher.ui.FlyingApp?>(null)
+
+    /** Set while Panel is fully hidden behind an app, ready to land it on return. */
+    var flyingParked by mutableStateOf(false)
+
+    fun onStopped() { if (flying != null) flyingParked = true }
+
+    private fun android.graphics.Rect.toCompose() = androidx.compose.ui.geometry.Rect(
+        left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat(),
+    )
+
+    /** Where [app] should land: its own icon, else the folder holding it, else null. */
+    fun landingFor(app: AppEntry): com.panel.launcher.ui.Landing? {
+        val own = app.key in prefs.dock || app.key in prefs.favorites
+        val key = if (own) app.key else folders.values.firstOrNull { f -> folderApps(f).any { it.key == app.key } }
+            ?.let { FOLDER_PREFIX + it.id }?.takeIf { it in prefs.favorites }
+        return key?.let { homeBounds[it] }?.takeIf { it.width() > 0 && it.height() > 0 }
+            ?.let { com.panel.launcher.ui.Landing(it.toCompose(), own) }
+    }
+
     /** Bumped on every app launch / every return to home, to drive the zoom animations. */
     var launchTick by mutableStateOf(0); private set
     var resumeTick by mutableStateOf(0); private set
@@ -1145,14 +1167,21 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         tiltSensor.stop()
     }
 
-    fun launch(app: AppEntry) {
-        val bounds = iconBounds[app.key]
-        val view = hostView?.invoke()
-        val options = if (prefs.openAnimation && bounds != null && view != null) {
-            // The app grows out of its icon.
-            android.app.ActivityOptions.makeScaleUpAnimation(
-                view, bounds.left, bounds.top, bounds.width(), bounds.height(),
-            ).toBundle()
+    /** Opens [app]. [fromHome]: tapped on the home screen itself, not in the app panel or a folder. */
+    fun launch(app: AppEntry, fromHome: Boolean = false) {
+        val bounds = (if (fromHome) homeBounds[app.key] else null) ?: iconBounds[app.key]
+        flyingParked = false
+        flying = if (prefs.openAnimation && bounds != null && bounds.width() > 0 && bounds.height() > 0) {
+            com.panel.launcher.ui.FlyingApp(app, bounds.toCompose(), repo.startColor(app))
+        } else null
+        // Panel draws the icon growing; Android only fades the app in over the end of it.
+        val options = if (flying != null) {
+            val (enter, hold) = when (prefs.animationStyle) {
+                "quick" -> R.anim.app_in_quick to R.anim.home_hold_quick
+                "cinematic" -> R.anim.app_in_cinematic to R.anim.home_hold_cinematic
+                else -> R.anim.app_in_fluid to R.anim.home_hold_fluid
+            }
+            android.app.ActivityOptions.makeCustomAnimation(ctx, enter, hold).toBundle()
         } else null
         repo.launch(app, bounds, options)
         launchTick++

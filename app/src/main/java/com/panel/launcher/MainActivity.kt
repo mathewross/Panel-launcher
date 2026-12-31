@@ -25,7 +25,6 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         if (vm.prefs.lockPortrait) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        vm.hostView = { window?.decorView }
         setContent {
             PanelTheme(pixelFont = vm.prefs.pixelFont) {
                 HomeScreen(vm, homePresses.intValue)
@@ -41,6 +40,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         runCatching { vm.widgetHost.stopListening() }
+        vm.onStopped()
     }
 
     @Deprecated("Widget permission / setup screens report back here")
@@ -55,11 +55,6 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         vm.onPause()
-    }
-
-    override fun onDestroy() {
-        vm.hostView = null
-        super.onDestroy()
     }
 
     override fun onResume() {

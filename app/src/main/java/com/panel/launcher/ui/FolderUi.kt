@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.animation.fadeIn
@@ -87,11 +86,7 @@ fun FolderVisual(vm: LauncherViewModel, folder: Folder, iconSize: Dp, showLabel:
         Box(
             Modifier
                 .size(iconSize)
-                .onGloballyPositioned { c ->
-                    val r = c.boundsInWindow()
-                    record(com.panel.launcher.FOLDER_PREFIX + folder.id,
-                        android.graphics.Rect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt()))
-                }
+                .onGloballyPositioned { it.reportIcon(com.panel.launcher.FOLDER_PREFIX + folder.id, record) }
                 .then(if (glow != null) Modifier.notificationGlow(glow) else Modifier)
                 .surface(shape, p),
             contentAlignment = Alignment.Center,

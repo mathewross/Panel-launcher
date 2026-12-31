@@ -176,8 +176,6 @@ private fun SettingsBody(
             ChoiceRow("Search opens", listOf("Google" to "google", "My apps" to "apps"), p.searchTarget) { p.searchTarget = it }
         }
         Divider()
-        SwitchRow("Quick note on home", p.showNote) { p.showNote = it }
-        Divider()
         SwitchRow("Show battery, Wi-Fi & signal", p.showStatus) { p.showStatus = it; vm.refreshStatus() }
         Divider()
         SwitchRow("Hide status bar on home screen", p.hideStatusBar) { p.hideStatusBar = it }
@@ -201,7 +199,20 @@ private fun SettingsBody(
         Divider()
         SwitchRow("Swipe up for app panel", p.swipeUpPanel) { p.swipeUpPanel = it }
         Divider()
-        SwitchRow("Open animations", p.openAnimation) { p.openAnimation = it }
+        ChoiceRow(
+            "App animations",
+            listOf("Off" to "off", "Quick" to "quick", "Fluid" to "fluid", "Cinematic" to "cinematic"),
+            if (p.openAnimation) p.animationStyle else "off",
+        ) { p.openAnimation = it != "off"; if (it != "off") p.animationStyle = it }
+        val animationsOff = remember(vm.resumeTick) {
+            fun scale(name: String) = SystemSettings.Global.getFloat(ctx.contentResolver, name, 1f)
+            scale(SystemSettings.Global.ANIMATOR_DURATION_SCALE) == 0f || scale(SystemSettings.Global.TRANSITION_ANIMATION_SCALE) == 0f
+        }
+        if (animationsOff) Text(
+            "Your phone's own animations are turned off, which hides these too. Look for \"Remove animations\" in " +
+                "Accessibility settings, or the animation scales in Developer options.",
+            color = Color(0xFFFF9F0A), fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+        )
         Divider()
         ChoiceRow("App panel slides from", listOf("Left" to true, "Right" to false), p.sidebarOnLeft) { p.sidebarOnLeft = it }
         Divider()
@@ -313,11 +324,7 @@ private fun SettingsBody(
             p.iconStyle,
         ) { vm.setIconStyle(it) }
         Divider()
-        ChoiceRow(
-            "Recolour icons",
-            listOf("Off" to "off", "Wallpaper colours" to "wallpaper", "Monochrome" to "mono"),
-            p.iconTint,
-        ) { p.iconTint = it }
+        SwitchRow("Icons in wallpaper colours", p.iconTint == "wallpaper") { p.iconTint = if (it) "wallpaper" else "off" }
         Divider()
         SliderRow("Pastel", p.iconPastel, 0..100, if (p.iconPastel == 0) "Off" else "${p.iconPastel}%") { p.iconPastel = it }
         Divider()

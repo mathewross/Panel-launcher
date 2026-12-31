@@ -134,10 +134,15 @@ of app panel*). It counts launches made through Panel, so no usage-access permis
 - **Living wallpaper**: your Panel photo warms at golden hour and dims and cools at night,
   following the real sunrise and sunset where you are.
 
-- **Recolour icons**: *Wallpaper colours* turns every app icon into two tones of your
-  wallpaper's colour, so the whole home screen matches the photo; *Monochrome* for a clean
-  grey look.
-- **Quick note**: an optional glass note on the home screen that saves as you type.
+- **Icons in wallpaper colours**: turns every app icon into two tones of your wallpaper's
+  colour, so the whole home screen matches the photo.
+
+### Opening and closing apps
+
+The icon you tap grows into the app while home blurs and sinks back. When you return, the app
+shrinks into its icon (or the folder it lives in) and a small wave runs out through the icons
+around it. Settings › *App animations*: Off, Quick, Fluid or Cinematic. Panel draws this itself;
+Android's own closing animation for the gesture still plays first and can't be changed by apps.
 
 ### Lock screen
 

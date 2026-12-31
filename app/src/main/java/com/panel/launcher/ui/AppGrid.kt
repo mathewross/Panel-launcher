@@ -169,7 +169,7 @@ fun FreeAppGrid(
                             when (outcome) {
                                 TAP -> {
                                     val folder = vm.folderOf(key)
-                                    if (folder != null) onOpenFolder(folder.id) else byKey[key]?.let { vm.launch(it) }
+                                    if (folder != null) onOpenFolder(folder.id) else byKey[key]?.let { vm.launch(it, fromHome = true) }
                                     return@awaitEachGesture
                                 }
                                 CANCEL -> return@awaitEachGesture
@@ -278,6 +278,7 @@ fun FreeAppGrid(
                                 }
                                 .zIndex(if (dragging || settling) 1f else 0f)
                                 .size(cellW, cellH)
+                                .landingWave()
                                 .graphicsLayer {
                                     val s = if (dragging) 1.12f else press
                                     scaleX = s

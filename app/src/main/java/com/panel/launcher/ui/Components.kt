@@ -81,13 +81,23 @@ fun Tile(
     }
 }
 
-/** Receives each icon's on-screen bounds, so launches can grow out of the icon. */
-val LocalIconBounds = staticCompositionLocalOf<(String, android.graphics.Rect) -> Unit> { { _, _ -> } }
+/**
+ * Receives each icon's on-screen bounds, so apps can grow out of it and land back in it. The last
+ * value is false while the icon is scaled (pressed, or the home screen is zooming).
+ */
+val LocalIconBounds = staticCompositionLocalOf<(String, android.graphics.Rect, Boolean) -> Unit> { { _, _, _ -> } }
+
+fun LayoutCoordinates.reportIcon(key: String, record: (String, android.graphics.Rect, Boolean) -> Unit) {
+    val r = boundsInWindow()
+    val atRest = kotlin.math.abs(r.width - size.width) <= 1.5f && kotlin.math.abs(r.height - size.height) <= 1.5f
+    record(key, android.graphics.Rect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt()), atRest)
+}
 
 @Composable
 fun AppIcon(app: AppEntry, size: Dp, roundness: Int, modifier: Modifier = Modifier) {
     val record = LocalIconBounds.current
     val look = LocalIconLook.current
+    val flying = LocalFlyingIcon.current
     Image(
         bitmap = app.icon,
         contentDescription = app.label,
@@ -95,10 +105,9 @@ fun AppIcon(app: AppEntry, size: Dp, roundness: Int, modifier: Modifier = Modifi
         colorFilter = look.filter,
         modifier = modifier
             .size(size)
-            .onGloballyPositioned { c ->
-                val r = c.boundsInWindow()
-                record(app.key, android.graphics.Rect(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt()))
-            }
+            .onGloballyPositioned { it.reportIcon(app.key, record) }
+            // While the app is growing or landing, its icon isn't in its place.
+            .graphicsLayer { alpha = if (flying() == app.key) 0f else 1f }
             .clip(look.shape),
     )
 }
@@ -127,6 +136,7 @@ fun AppCell(
         app, iconSize, roundness, showLabel,
         modifier
             .onGloballyPositioned { coords[0] = it }
+            .landingWave()
             .graphicsLayer { scaleX = press; scaleY = press }
             .combinedClickable(
                 interactionSource = interaction,

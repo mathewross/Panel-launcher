@@ -63,15 +63,15 @@ fun pastelFilter(strength: Float): ColorFilter? {
 
 /**
  * Two-tone icons in a colour: each icon becomes shades of [accent] by brightness, so every app
- * matches the wallpaper. With [mono], a soft grayscale instead.
+ * matches the wallpaper.
  */
-fun tintFilter(accent: androidx.compose.ui.graphics.Color, mono: Boolean): ColorFilter {
+fun tintFilter(accent: androidx.compose.ui.graphics.Color): ColorFilter {
     val hsv = FloatArray(3)
     android.graphics.Color.colorToHSV(
         android.graphics.Color.argb(255, (accent.red * 255).toInt(), (accent.green * 255).toInt(), (accent.blue * 255).toInt()), hsv,
     )
     fun col(s: Float, v: Float): FloatArray {
-        val c = android.graphics.Color.HSVToColor(floatArrayOf(hsv[0], if (mono) 0f else s, v))
+        val c = android.graphics.Color.HSVToColor(floatArrayOf(hsv[0], s, v))
         return floatArrayOf(android.graphics.Color.red(c) / 255f, android.graphics.Color.green(c) / 255f, android.graphics.Color.blue(c) / 255f)
     }
     val dark = col((hsv[1] * 0.9f).coerceIn(0.35f, 0.85f), 0.22f)

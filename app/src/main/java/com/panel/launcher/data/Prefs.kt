@@ -106,10 +106,8 @@ class Prefs(context: Context) {
     var nextUpNotification by bool("next_up_notification", false)
     var nextUpDismissed by string("next_up_dismissed", "")   // event you swiped away
     var livingWallpaper by bool("living_wallpaper", true)
-    /** Icon recolouring: off | wallpaper (two-tone in the wallpaper's colours) | mono */
+    /** Icon recolouring: off | wallpaper (two-tone in the wallpaper's colours) */
     var iconTint by string("icon_tint", "off")
-    var showNote by bool("show_note", false)
-    var noteText by string("note_text", "")
     var glassFrost by int("glass_frost", 0) // 0 clear … 100 frosted (boxes, dock, pills)
     var iconStyle by string("icon_style", "original") // original | themed | pack
     var iconPack by string("icon_pack", "")
@@ -119,6 +117,8 @@ class Prefs(context: Context) {
     var swipeDownShade by bool("swipe_down_shade", true)
     var swipeUpPanel by bool("swipe_up_panel", true)
     var openAnimation by bool("open_animation", true)
+    /** How long apps take to open and land: quick | fluid | cinematic */
+    var animationStyle by string("animation_style", "fluid")
     var boxNumberScale by int("box_number_scale", 100)   // percent
     var boxNumberWeight by int("box_number_weight", 500) // 300 light … 900 black
     var boxNumberFont by string("box_number_font", "default")

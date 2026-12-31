@@ -74,6 +74,32 @@ class AppRepository(private val context: Context) {
         }.sortedBy { it.label.lowercase() }
     }
 
+    private val startColors = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    /** The background colour Android shows while [app] starts (its splash screen), for light or dark mode. */
+    fun startColor(app: AppEntry): androidx.compose.ui.graphics.Color {
+        val night = context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val argb = startColors.getOrPut("${app.component.flattenToShortString()}|$night") {
+            val fallback = if (night) 0xFF1B1B1F.toInt() else 0xFFFAFAFA.toInt()
+            runCatching {
+                val other = context.createPackageContext(app.packageName, 0)
+                other.setTheme(context.packageManager.getActivityInfo(app.component, 0).themeResource)
+                fun colour(attr: Int): Int? {
+                    val a = other.obtainStyledAttributes(intArrayOf(attr))
+                    return try {
+                        a.peekValue(0)?.type
+                            ?.takeIf { it >= android.util.TypedValue.TYPE_FIRST_COLOR_INT && it <= android.util.TypedValue.TYPE_LAST_COLOR_INT }
+                            ?.let { a.getColor(0, 0) }?.takeIf { android.graphics.Color.alpha(it) == 255 }
+                    } finally { a.recycle() }
+                }
+                (if (android.os.Build.VERSION.SDK_INT >= 31) colour(android.R.attr.windowSplashScreenBackground) else null)
+                    ?: colour(android.R.attr.windowBackground)
+            }.getOrNull() ?: fallback
+        }
+        return androidx.compose.ui.graphics.Color(argb)
+    }
+
     fun launch(app: AppEntry, sourceBounds: android.graphics.Rect? = null, options: android.os.Bundle? = null) {
         runCatching { launcherApps.startMainActivity(app.component, app.user, sourceBounds, options) }
     }

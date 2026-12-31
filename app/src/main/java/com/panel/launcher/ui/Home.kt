@@ -213,9 +213,68 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
         }
     }
     val homeAtRest = { homeAlpha.targetValue == 1f && homeScale.targetValue == 1f && entrance.all { it.targetValue == 1f } }
+    // ---- Opening an app: its icon grows into the app; coming back, the app shrinks into its icon
+    // and a wave runs out through the others. ----
+    val view = LocalView.current
+    val flight = remember { Animatable(0f) }
+    val wave = remember { LandingWave() }
+    val pace = when (vm.prefs.animationStyle) { "quick" -> 0.7f; "cinematic" -> 1.7f; else -> 1f }
+    // While hidden behind the app it waits part-shrunk, so coming back never flashes a full screen.
+    val flightNow: () -> Float = {
+        when {
+            vm.flying == null -> 0f
+            vm.flyingParked -> 0.62f
+            else -> flight.value
+        }
+    }
+    fun land() {
+        val f = vm.flying ?: return
+        if (f.landing != null) return
+        val start = flightNow()
+        val target = vm.landingFor(f.app)
+        f.landing = target ?: run {
+            // Not on the home screen: sink towards the bottom, where the app panel opens.
+            val w = view.width.toFloat(); val h = view.height.toFloat(); val r = f.from.width / 2f
+            Landing(androidx.compose.ui.geometry.Rect(w / 2 - r, h * 0.9f - r, w / 2 + r, h * 0.9f + r), own = false)
+        }
+        animScope.launch {
+            flight.snapTo(start)
+            vm.flyingParked = false
+            flight.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 230f / (pace * pace)))
+            if (vm.flying === f) vm.flying = null
+        }
+        if (target != null) animScope.launch {
+            kotlinx.coroutines.delay((190 * pace).toLong())
+            wave.origin = target.rect.center
+            wave.progress.snapTo(0f)
+            wave.progress.animateTo(1f, tween((720 * pace).toInt(), easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+        }
+        animScope.launch { homeScale.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = 200f / (pace * pace))) }
+        animScope.launch { homeAlpha.animateTo(1f, tween(160)) }
+        entrance.forEach { e -> animScope.launch { e.animateTo(1f, tween(160)) } }
+    }
+    // Look up what colour each home app starts with ahead of time, so tapping is instant.
+    val night = LocalConfiguration.current.uiMode
+    LaunchedEffect(vm.apps, night) {
+        val apps = (vm.prefs.dock + vm.prefs.favorites).mapNotNull { vm.appsByKey[it] } + vm.folders.values.flatMap { vm.folderApps(it) }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { apps.forEach { vm.repo.startColor(it) } }
+    }
+    // Ignore launches from before this screen was created (e.g. after switching to dark mode).
+    val oldLaunches = remember { vm.launchTick }
     LaunchedEffect(vm.launchTick) {
-        if (vm.launchTick == 0 || !vm.prefs.openAnimation) return@LaunchedEffect
-        // The home screen pushes away as the app grows out of its icon.
+        if (vm.launchTick == oldLaunches || !vm.prefs.openAnimation) return@LaunchedEffect
+        if (vm.flying != null) {
+            animScope.launch {
+                flight.snapTo(0f)
+                flight.animateTo(1f, tween((430 * pace).toInt(), easing = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.1f, 1f)))
+            }
+            // Home sinks back behind the growing app.
+            animScope.launch { homeScale.animateTo(0.88f, tween((430 * pace).toInt())) }
+            kotlinx.coroutines.delay((1000 * pace).toLong())
+            if (vm.resumed) land() // the app didn't open
+            return@LaunchedEffect
+        }
+        // Notifications and the like, with no icon to grow from.
         animScope.launch { homeScale.animateTo(1.18f, tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
         animScope.launch { homeAlpha.animateTo(0f, tween(200)) }
         // If nothing took over the screen (e.g. the app or notification didn't open), come back.
@@ -223,10 +282,13 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
         if (vm.resumed) restoreHome(cascade = false)
     }
     LaunchedEffect(vm.resumeTick) {
-        if (homeAlpha.value < 1f) restoreHome(cascade = vm.prefs.openAnimation)
+        val f = vm.flying
+        if (f != null) land()
+        else if (homeAlpha.value < 1f) restoreHome(cascade = vm.prefs.openAnimation)
         else if (!homeAtRest()) restoreHome(cascade = false)
         // Safety net: whatever happened, be fully back to normal shortly after returning.
-        kotlinx.coroutines.delay(1500)
+        kotlinx.coroutines.delay((1500 * maxOf(1f, pace)).toLong())
+        if (vm.resumed && f != null && vm.flying === f) { vm.flying = null; vm.flyingParked = false }
         if (vm.resumed && !homeAtRest()) restoreHome(cascade = false)
     }
     val entranceLayer: androidx.compose.ui.graphics.GraphicsLayerScope.(Int) -> Unit = { i ->
@@ -249,7 +311,7 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
     val folderT by animateFloatAsState(if (openFolder != null) 1f else 0f, tween(280), label = "folderDepth")
     val menuT by animateFloatAsState(if (menuController.request != null) 1f else 0f, tween(220), label = "menuDepth")
     val agendaT by animateFloatAsState(if (agenda || widgetPicker) 1f else 0f, tween(300), label = "agendaDepth")
-    val depth: () -> Float = { maxOf(panel.value, folderT, menuT, agendaT) }
+    val depth: () -> Float = { maxOf(panel.value, folderT, menuT, agendaT, flightNow().coerceIn(0f, 1f) * 0.85f) }
     val blurPx = with(density) { 24.dp.toPx() }
     val depthLayer: androidx.compose.ui.graphics.GraphicsLayerScope.(Float) -> Unit = { extraScale ->
         val d = depth()
@@ -329,7 +391,7 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
         if (homePresses > 0) {
             panel.snapTo(0f); focusSearch = false; settings = false; agenda = false; openFolder = null; widgetPicker = false
             menuController.dismiss()
-            if (!homeAtRest()) restoreHome(cascade = false)
+            if (vm.flying == null && !homeAtRest()) restoreHome(cascade = false)
         }
     }
     BackHandler(enabled = true) { /* the home screen itself has nowhere to go back to */ }
@@ -344,7 +406,6 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
     // Dark status-bar icons over a light wallpaper (but not over the dark panel or settings).
     val light = vm.lightWallpaper
     val panelMostlyOpen by remember { derivedStateOf { panel.value > 0.5f } }
-    val view = LocalView.current
     val darkBarIcons = light && !settings && !panelMostlyOpen
     // Optional: hide the status bar on the home screen (the time box already shows the time).
     // Android only allows hiding the whole bar; swipe down from the top edge to peek at it.
@@ -393,7 +454,7 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
     CompositionLocalProvider(
         LocalTiles provides paletteFor(vm.prefs.tileStyle, light),
         LocalWallpaperText provides if (light) TextOnLightWallpaper else TextOnDarkWallpaper,
-        LocalIconBounds provides { key, rect -> vm.iconBounds[key] = rect },
+        LocalIconBounds provides { key, rect, _ -> vm.iconBounds[key] = rect },
         LocalGlass provides vm.glass,
         LocalTilt provides tilt,
         LocalRollingDigits provides vm.prefs.rollingDigits,
@@ -403,8 +464,7 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
         LocalIconLook provides IconLook(
             iconShapeFor(vm.prefs.iconShape, vm.prefs.iconRoundness),
             when (vm.prefs.iconTint) {
-                "wallpaper" -> tintFilter(vm.wallpaperAccent, mono = false)
-                "mono" -> tintFilter(vm.wallpaperAccent, mono = true)
+                "wallpaper" -> tintFilter(vm.wallpaperAccent)
                 else -> pastelFilter(vm.prefs.iconPastel / 100f)
             },
         ),
@@ -447,6 +507,14 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
                     modifier = Modifier.graphicsLayer { alpha = homeAlpha.value },
                 )
             }
+            CompositionLocalProvider(
+                LocalIconBounds provides { key, rect, atRest ->
+                    vm.iconBounds[key] = rect
+                    if (atRest) vm.homeBounds[key] = rect
+                },
+                LocalFlyingIcon provides { vm.flying?.app?.key },
+                LocalLandingWave provides wave,
+            ) {
             Box(
                 Modifier.fillMaxSize().graphicsLayer {
                     depthLayer(homeScale.value)
@@ -478,7 +546,6 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
                             val clockExtra = if (dockPos == DockPosition.RIGHT && railDockTop > clockLine) 80.dp else 0.dp
                             Header(vm, actions, Modifier.graphicsLayer { entranceLayer(0) }, clockExtra)
                             SmartChips(vm, Modifier.padding(top = 12.dp).graphicsLayer { entranceLayer(0) })
-                            if (vm.prefs.showNote) QuickNote(vm, Modifier.padding(top = 12.dp).graphicsLayer { entranceLayer(1) })
                             if (vm.widgets.isNotEmpty()) {
                                 Spacer(Modifier.height(12.dp))
                                 WidgetStack(vm, Modifier.graphicsLayer { entranceLayer(1) })
@@ -547,6 +614,7 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
                 }
             }
             } // end of zooming home layer
+            }
 
             Sidebar(
                 progress = { panel.value }, vm = vm, focusSearch = focusSearch,
@@ -577,6 +645,8 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
             WidgetPicker(vm, widgetPicker) { widgetPicker = false }
 
             ContextMenuOverlay(menuController)
+
+            vm.flying?.let { AppMorph(it, flightNow) }
         }
 
         folderPickFor?.let { app -> FolderPickerDialog(vm, app) { folderPickFor = null } }
@@ -676,7 +746,7 @@ private fun Dock(vm: LauncherViewModel) {
         dock.forEach { app ->
             AppCell(
                 app = app, iconSize = 56.dp, roundness = vm.prefs.iconRoundness, showLabel = false,
-                onOpen = { vm.launch(app) }, menu = { homeMenu(vm, app, inDock = true) },
+                onOpen = { vm.launch(app, fromHome = true) }, menu = { homeMenu(vm, app, inDock = true) },
             )
         }
     }
@@ -778,7 +848,7 @@ private fun SideRail(vm: LauncherViewModel, actions: HeaderActions, boxSize: Dp?
                 dock.forEach { app ->
                     AppCell(
                         app = app, iconSize = 50.dp, roundness = vm.prefs.iconRoundness, showLabel = false,
-                        onOpen = { vm.launch(app) }, menu = { homeMenu(vm, app, inDock = true) },
+                        onOpen = { vm.launch(app, fromHome = true) }, menu = { homeMenu(vm, app, inDock = true) },
                     )
                 }
             }
@@ -885,29 +955,4 @@ private fun RenameDialog(vm: LauncherViewModel, app: AppEntry, onDismiss: () -> 
             androidx.compose.material3.TextButton(onClick = { vm.renameApp(app, ""); onDismiss() }) { Text("Reset") }
         },
     )
-}
-
-/** A glass note on the home screen: tap and type; it saves as you go. */
-@Composable
-private fun QuickNote(vm: LauncherViewModel, modifier: Modifier = Modifier) {
-    val p = LocalTiles.current
-    var text by remember { mutableStateOf(vm.prefs.noteText) }
-    Box(
-        modifier
-            .fillMaxWidth()
-            .surface(RoundedCornerShape(22.dp), p)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-    ) {
-        if (text.isEmpty()) Text("Quick note…", color = p.subtle, fontSize = 15.sp)
-        androidx.compose.foundation.text.BasicTextField(
-            value = text,
-            onValueChange = { text = it; vm.prefs.noteText = it },
-            textStyle = androidx.compose.ui.text.TextStyle(
-                color = p.fg, fontSize = 15.sp, fontFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily,
-            ),
-            cursorBrush = androidx.compose.ui.graphics.SolidColor(p.fg),
-            maxLines = 6,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
 }
