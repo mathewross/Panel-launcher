@@ -31,7 +31,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import com.panel.launcher.data.HeaderStyle
@@ -413,8 +412,6 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
     ) {
         Box(Modifier.fillMaxSize().then(panelDragModifier).then(verticalDragModifier)) {
             val dockPos = vm.prefs.dockPosition
-            val bigClock = vm.prefs.headerStyle == HeaderStyle.CLOCK
-            var clockHeight by remember { mutableIntStateOf(0) }
 
             // Layer 1: Panel's own wallpaper photo, if one is chosen (otherwise the system wallpaper shows through).
             val living = if (vm.prefs.livingWallpaper) {
@@ -456,34 +453,7 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
                     alpha = homeAlpha.value
                 },
             ) {
-            // Layer 2: the big clock.
-            if (bigClock) {
-                BigClock(
-                    vm, actions,
-                    Modifier
-                        .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
-                        .padding(top = 14.dp)
-                        .onSizeChanged { clockHeight = it.height }
-                        // The clock floats at a different depth from the photo and its subject.
-                        .graphicsLayer { val tl = tilt(); translationX = -tl.x * parallaxPx * 0.35f; translationY = tl.y * parallaxPx * 0.35f },
-                )
-            }
-            // Layer 3: the photo's subject, cut out and drawn over the clock (depth effect).
-            val subject = vm.wallpaperSubject
-            if (bigClock && vm.prefs.depthEffect && subject != null && vm.wallpaper != null) {
-                Image(
-                    subject, null, contentScale = ContentScale.Crop, colorFilter = living,
-                    modifier = Modifier.fillMaxSize().graphicsLayer {
-                        // Moves exactly with the photo, so the cut-out stays lined up.
-                        val tl = tilt()
-                        translationX = -tl.x * parallaxPx
-                        translationY = tl.y * parallaxPx
-                        scaleX = parallaxScale; scaleY = parallaxScale
-                    },
-                )
-            }
-            // Layer 4: everything you touch.
+            // Layer 2: everything you touch.
             Column(
                 Modifier
                     .fillMaxSize()
@@ -492,9 +462,6 @@ fun HomeScreen(vm: LauncherViewModel, homePresses: Int) {
                     .padding(horizontal = 16.dp),
             ) {
                 Spacer(Modifier.height(14.dp))
-                if (bigClock) {
-                    Spacer(Modifier.height(with(density) { clockHeight.toDp() } + 8.dp))
-                }
                 BoxWithConstraints(Modifier.weight(1f)) {
                     // Size of the square time/date boxes, so the weather pill can grow to match.
                     val boxSize = if (vm.prefs.headerStyle == HeaderStyle.BOXES) {
@@ -742,11 +709,10 @@ private fun SideRail(vm: LauncherViewModel, actions: HeaderActions, boxSize: Dp?
     // Dock height (Settings): 0 = straight under the weather pill … 100 = bottom of the screen.
     val f = vm.prefs.dockHeight.coerceIn(0, 100) / 100f
     var dockH by remember { mutableStateOf(0.dp) }
-    // Glance (with weather on) and Big clock already show the weather, so skip the pill there.
+    // Glance (with weather on) already shows the weather, so skip the pill there.
     val showWeatherPill = when (vm.prefs.headerStyle) {
         com.panel.launcher.data.HeaderStyle.BOXES -> true
         com.panel.launcher.data.HeaderStyle.GLANCE -> !vm.prefs.glanceShowWeather
-        com.panel.launcher.data.HeaderStyle.CLOCK -> false
     }
     BoxWithConstraints(Modifier.width(68.dp).fillMaxHeight()) {
         val compact = if (showWeatherPill) 112.dp else 0.dp
@@ -843,13 +809,16 @@ private fun SearchBar(
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val gearCoords = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
     val google = vm.prefs.searchTarget == "google"
+    val barFrost = vm.prefs.glassFrost / 100f
+    // On clearer glass the side icons use the full text colour, so they stay visible over photos.
+    val side = if (barFrost < 0.5f) p.fg else p.subtle
     Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
         Row(
             Modifier
                 .widthIn(max = 340.dp)
                 .fillMaxWidth(0.82f)
                 .height(50.dp)
-                .surface(RoundedCornerShape(50), p, frost = maxOf(0.85f, vm.prefs.glassFrost / 100f))
+                .surface(RoundedCornerShape(50), p, frost = barFrost)
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -871,7 +840,7 @@ private fun SearchBar(
                         },
                     ),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Outlined.Settings, "Settings", tint = p.subtle, modifier = Modifier.size(21.dp)) }
+            ) { Icon(Icons.Outlined.Settings, "Settings", tint = side, modifier = Modifier.size(21.dp)) }
             Row(
                 Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(50)).clickable(onClick = onSearch),
                 horizontalArrangement = Arrangement.Center,
@@ -885,12 +854,12 @@ private fun SearchBar(
                 Box(
                     Modifier.size(42.dp).clip(CircleShape).clickable { vm.openLens(ctx) },
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Outlined.CenterFocusWeak, "Google Lens", tint = p.subtle, modifier = Modifier.size(21.dp)) }
+                ) { Icon(Icons.Outlined.CenterFocusWeak, "Google Lens", tint = side, modifier = Modifier.size(21.dp)) }
             }
             Box(
                 Modifier.size(42.dp).clip(CircleShape).clickable(onClick = onApps),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Outlined.Apps, "All apps", tint = p.subtle, modifier = Modifier.size(21.dp)) }
+            ) { Icon(Icons.Outlined.Apps, "All apps", tint = side, modifier = Modifier.size(21.dp)) }
         }
     }
 }

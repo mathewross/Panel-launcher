@@ -61,7 +61,6 @@ fun Header(
     when (vm.prefs.headerStyle) {
         HeaderStyle.BOXES -> BoxesHeader(vm, actions, modifier)
         HeaderStyle.GLANCE -> GlanceHeader(vm, actions, modifier, clockExtra)
-        HeaderStyle.CLOCK -> Unit // drawn full-width by HomeScreen, between wallpaper and subject
     }
 }
 
@@ -286,8 +285,10 @@ private fun GlanceHeader(vm: LauncherViewModel, a: HeaderActions, modifier: Modi
                     .clickable(onClick = a.clock),
             )
         }
+        // Everything lines up with the greeting, the clock and the icons below.
+        val inset = Modifier.padding(horizontal = 4.dp)
         if (p.glanceShowDate || p.glanceShowWeather) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(inset, verticalAlignment = Alignment.CenterVertically) {
                 if (p.glanceShowDate) {
                     Text(
                         Fmt.pattern(now, "EEEE, d MMMM"), style = sub, fontSize = 17.sp,
@@ -324,7 +325,8 @@ private fun GlanceHeader(vm: LauncherViewModel, a: HeaderActions, modifier: Modi
                     Text("Nothing coming up", style = sub, fontSize = 15.sp, modifier = Modifier.clickable(onClick = a.agenda))
                 }
                 Column(
-                    Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = a.agenda),
+                    // Padding inside the rounded tap area, so its corners don't cut into the colour bar.
+                    Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = a.agenda).padding(4.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     list.forEach { e ->

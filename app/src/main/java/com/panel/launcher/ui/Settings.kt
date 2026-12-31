@@ -117,7 +117,7 @@ private fun SettingsBody(
     Group("Home screen") {
         ChoiceRow(
             "Top section",
-            listOf("Boxes" to HeaderStyle.BOXES, "Glance" to HeaderStyle.GLANCE, "Big clock" to HeaderStyle.CLOCK),
+            listOf("Boxes" to HeaderStyle.BOXES, "Glance" to HeaderStyle.GLANCE),
             p.headerStyle,
         ) { p.headerStyle = it }
         Divider()
@@ -247,6 +247,14 @@ private fun SettingsBody(
                 "lock screen if the phone locks while it's showing. Tap to leave.",
             color = Subtle, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
         )
+        Divider()
+        ActionRow("Preview bedside clock", "See it now, without waiting for tonight", Blue) {
+            vm.start(
+                ctx,
+                Intent(ctx, com.panel.launcher.BedsideActivity::class.java)
+                    .putExtra(com.panel.launcher.BedsideActivity.EXTRA_PREVIEW, true),
+            )
+        }
         if (p.bedsideMode) {
             Divider()
             SwitchRow("Keep screen on in bedside mode", p.bedsideKeepOn) { p.bedsideKeepOn = it }
@@ -255,7 +263,7 @@ private fun SettingsBody(
         SliderRow("Frosted glass", p.glassFrost, 0..100, if (p.glassFrost == 0) "Clear" else "${p.glassFrost}%") { p.glassFrost = it }
         Text(
             "Makes the boxes, dock and pills more frosted so text stays readable over busy photos. " +
-                "The bottom bar is always well frosted.",
+                "The bottom bar follows this too.",
             color = Subtle, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
         )
         Divider()
@@ -264,7 +272,7 @@ private fun SettingsBody(
                 vm.wallpaper != null -> "Frosted glass is using your Panel wallpaper photo."
                 vm.canReadSystemWallpaper -> "Frosted glass is using your phone's wallpaper."
                 else -> "For real frosted glass, Panel needs to see your wallpaper. Either choose your " +
-                    "wallpaper photo in Panel (Big clock & wallpaper, below; you can also set it as the " +
+                    "wallpaper photo in Panel (Wallpaper photo, below; you can also set it as the " +
                     "phone's wallpaper from there), or allow Panel to read the phone's wallpaper. " +
                     "Android only allows that with \"All files access\"."
             },
@@ -363,7 +371,7 @@ private fun SettingsBody(
                 p.glanceWeight,
             ) { p.glanceWeight = it }
             Divider()
-            ChoiceRow("Font", listOf("Default" to "default") + ClockFonts.filter { it.first != "bold" }.map { it.second to it.first }, p.glanceFont) {
+            ChoiceRow("Font", ClockFonts.map { it.second to it.first }, p.glanceFont) {
                 p.glanceFont = it
             }
             Divider()
@@ -390,7 +398,7 @@ private fun SettingsBody(
             p.boxNumberWeight,
         ) { p.boxNumberWeight = it }
         Divider()
-        ChoiceRow("Font", listOf("Default" to "default") + ClockFonts.filter { it.first != "bold" }.map { it.second to it.first }, p.boxNumberFont) {
+        ChoiceRow("Font", ClockFonts.map { it.second to it.first }, p.boxNumberFont) {
             p.boxNumberFont = it
         }
         Text(
@@ -399,75 +407,37 @@ private fun SettingsBody(
         )
     }
 
-    Group("Big clock & wallpaper") {
-        Text(
-            "Pick a photo and Panel cuts out its subject so it can sit in front of the clock, " +
-                "like the iOS lock screen. Choose \"Big clock\" as the top section to see it.",
-            color = Subtle, fontSize = 13.sp, modifier = Modifier.padding(16.dp),
-        )
-        Divider()
+    Group("Wallpaper photo") {
         ActionRow(
             if (vm.wallpaper == null) "Choose wallpaper photo" else "Change wallpaper photo",
-            vm.wallpaperStatus ?: if (vm.wallpaper == null) "Uses the photo picker — no storage permission"
-            else if (vm.wallpaperSubject != null) "Depth effect ready" else "No subject cut-out",
+            vm.wallpaperStatus ?: "Needed for tilt, living wallpaper and the live lock screen. No storage permission.",
             Blue, pickWallpaper,
         )
         if (vm.wallpaper != null) {
-            Divider()
-            SwitchRow("Depth effect", p.depthEffect) { p.depthEffect = it }
             Divider()
             SwitchRow("Also set as phone wallpaper", p.syncPhoneWallpaper) { p.syncPhoneWallpaper = it; if (it) vm.useAsSystemWallpaper() }
             Divider()
             ActionRow("Remove photo", "Go back to your phone's wallpaper", Color(0xFFFF453A)) { vm.clearWallpaper() }
         }
-        Divider()
-        SliderRow("Clock size", p.clockSize, 60..200, "${p.clockSize}") { p.clockSize = it }
-        Divider()
-        SliderRow("Clock height", p.clockStretch, 100..220, "${p.clockStretch}%") { p.clockStretch = it }
-        Divider()
-        SliderRow("Clock position", p.clockOffset, 0..260, "${p.clockOffset}") { p.clockOffset = it }
-        Divider()
-        SliderRow("Clock opacity", p.clockOpacity, 30..100, "${p.clockOpacity}%") { p.clockOpacity = it }
-        Divider()
-        ChoiceRow("Font", ClockFonts.map { it.second to it.first }, p.clockFont) { p.clockFont = it }
-        Divider()
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Colour", color = Color.White, fontSize = 16.sp, modifier = Modifier.weight(1f))
-            ClockColors.forEach { (argb, name) ->
-                val selected = p.clockColor == argb
-                androidx.compose.foundation.layout.Box(
-                    Modifier
-                        .padding(start = 8.dp)
-                        .size(28.dp)
-                        .clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(Color(argb))
-                        .border(
-                            if (selected) 2.5.dp else 1.dp,
-                            if (selected) Blue else Color(0xFF48484A),
-                            androidx.compose.foundation.shape.CircleShape,
-                        )
-                        .clickable { p.clockColor = argb },
-                )
-            }
-        }
     }
 
     Group("Lock screen") {
-        val live = remember(vm.resumeTick) { com.panel.launcher.PanelWallpaperService.isActive(ctx) }
+        val live = remember(vm.resumeTick) { com.panel.launcher.PanelWallpaperService.onLockScreen(ctx) }
         ActionRow(
-            if (live) "Live wallpaper: on" else "Use Panel's live wallpaper",
-            if (vm.wallpaper == null) "Choose a wallpaper photo above first, then come back here."
-            else if (live) "Tap to change where it's used. It follows the tilt, weather and living wallpaper switches."
-            else "Your photo on the real lock screen, with tilt, live weather and the sun. Android's preview opens; choose lock screen or both.",
+            if (live) "Panel's live wallpaper is on your lock screen" else "Put Panel on your lock screen",
+            when {
+                vm.wallpaper == null -> "Choose a wallpaper photo above first, then come back here."
+                live -> "Tap to change it. It follows the tilt, live weather and living wallpaper switches."
+                else -> "Not on yet: your lock screen is showing your phone's own wallpaper. Tap here, then " +
+                    "Set wallpaper › Lock screen. Tilt, rain and the text below only work once this is done."
+            },
             if (live) null else Blue,
-        ) { vm.openLiveWallpaperPicker(ctx) }
+        ) { if (vm.wallpaper == null) pickWallpaper() else vm.openLiveWallpaperPicker(ctx) }
         Divider()
-        SwitchRow("Weather & next event on it", p.lockInfo) { p.lockInfo = it }
+        SwitchRow("Show weather & next event", p.lockInfo) { p.lockInfo = it }
         Text(
-            "Drawn on the live wallpaper and in bedside mode while the phone is locked. Anyone who picks up your phone can read it.",
+            (if (p.lockInfo && !live) "Waiting for Panel's live wallpaper (above). " else "") +
+                "Drawn on the live wallpaper and in bedside mode while the phone is locked. Anyone who picks up your phone can read it.",
             color = Subtle, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
         )
         if (p.lockInfo) {
@@ -490,8 +460,14 @@ private fun SettingsBody(
             }
         }
         Text(
-            "Silent, from an hour before an event, with a countdown and a Join or Navigate button. " +
-                "Follows your phone's setting for sensitive notifications on the lock screen.",
+            "Silent, from an hour before a timed event until ten minutes in, with a countdown and a Join or Navigate button." +
+                if (p.nextUpNotification) "\n" + (
+                    vm.upNextEvents.firstOrNull { !it.allDay && it.begin + 10 * 60_000L > vm.now }?.let {
+                        val from = it.begin - 60 * 60_000L
+                        if (from <= vm.now) "Showing now: ${it.title}"
+                        else "Next: ${it.title}, from ${Fmt.dayLabel(Fmt.day(from), Fmt.day(vm.now))} ${Fmt.shortTime(ctx, from)}"
+                    } ?: "No timed events coming up."
+                    ) else "",
             color = Subtle, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
         )
     }

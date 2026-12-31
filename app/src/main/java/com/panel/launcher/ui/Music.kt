@@ -118,7 +118,7 @@ private fun ControlButton(icon: ImageVector, label: String, tint: Color, size: D
     }
 }
 
-/** One-line player for the Glance and Big clock layouts, drawn straight on the wallpaper. */
+/** One-line player for the Glance layout, drawn straight on the wallpaper. */
 @Composable
 fun CompactMusic(vm: LauncherViewModel, style: TextStyle, modifier: Modifier = Modifier) {
     val np = vm.nowPlaying ?: return

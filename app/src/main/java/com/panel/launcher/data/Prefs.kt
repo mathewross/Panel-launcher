@@ -6,7 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
-enum class HeaderStyle { BOXES, GLANCE, CLOCK }
+enum class HeaderStyle { BOXES, GLANCE }
 enum class TileStyle { GLASS, LIGHT, DARK }
 enum class DockPosition { RIGHT, LEFT, BOTTOM }
 
@@ -132,14 +132,7 @@ class Prefs(context: Context) {
     var wallpaperTone by string("wallpaper_tone", "auto") // auto | light | dark
     var iconScale by int("icon_scale", 100) // percent
 
-    // Big clock (iOS lock-screen style)
-    var clockSize by int("clock_size", 120)        // sp
-    var clockStretch by int("clock_stretch", 150)  // percent of normal height
-    var clockOffset by int("clock_offset", 10)     // dp down from the top
-    var clockOpacity by int("clock_opacity", 85)   // percent
-    var clockColor by int("clock_color", 0xFFFFFFFF.toInt())
-    var clockFont by string("clock_font", "condensed")
-    var depthEffect by bool("depth_effect", true)
+    // Wallpaper photo
     var syncPhoneWallpaper by bool("sync_phone_wallpaper", true)
     var showLabels by bool("show_labels", true)
     var sidebarOnLeft by bool("sidebar_left", false)

@@ -75,10 +75,9 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     var weatherError by mutableStateOf<String?>(null); private set
     var nextAlarm by mutableStateOf<Long?>(null); private set
 
-    // Custom wallpaper + subject cut-out for the depth-effect clock
+    // The Panel wallpaper photo
     private var wallpaperBitmap: android.graphics.Bitmap? = null
     var wallpaper by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null); private set
-    var wallpaperSubject by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null); private set
     var wallpaperStatus by mutableStateOf<String?>(null); private set
 
     /** Small blurred copy of whichever wallpaper Panel can see, for frosted-glass surfaces. */
@@ -646,10 +645,9 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            val (w, f) = com.panel.launcher.data.CustomWallpaper.load(ctx)
+            val w = com.panel.launcher.data.CustomWallpaper.load(ctx)
             wallpaperBitmap = w
             wallpaper = w?.asImageBitmap()
-            wallpaperSubject = f?.asImageBitmap()
             detectWallpaperTone()
         }
         runCatching {
@@ -897,18 +895,13 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             }
             wallpaperBitmap = bmp
             wallpaper = bmp.asImageBitmap()
-            wallpaperSubject = null
             detectWallpaperTone()
             // Use the same photo as the phone's wallpaper so the lock screen and app transitions match.
             // (Panel's live wallpaper picks up the new photo by itself.)
             if (prefs.syncPhoneWallpaper && !PanelWallpaperService.isActive(ctx)) {
                 runCatching { com.panel.launcher.data.CustomWallpaper.setAsSystemWallpaper(ctx, bmp) }
             }
-            wallpaperStatus = "Finding the subject for the depth effect…"
-            val fg = runCatching { com.panel.launcher.data.CustomWallpaper.segment(ctx, bmp) }.getOrNull()
-            wallpaperSubject = fg?.asImageBitmap()
-            wallpaperStatus = if (fg != null) "Depth effect ready"
-            else "No clear subject found — the clock will sit on top of the photo"
+            wallpaperStatus = null
         }
     }
 
@@ -916,7 +909,6 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         com.panel.launcher.data.CustomWallpaper.clear(ctx)
         wallpaperBitmap = null
         wallpaper = null
-        wallpaperSubject = null
         wallpaperStatus = null
         detectWallpaperTone()
     }

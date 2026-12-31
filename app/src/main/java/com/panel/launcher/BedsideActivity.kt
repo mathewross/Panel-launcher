@@ -58,6 +58,12 @@ object Bedside {
  * while the phone is locked can only ever lead to the lock screen. The phone stays locked.
  */
 class BedsideActivity : ComponentActivity() {
+    companion object {
+        /** Opened from Settings: show it at any time, and don't count leaving as "done for tonight". */
+        const val EXTRA_PREVIEW = "preview"
+    }
+
+    private val preview get() = intent?.getBooleanExtra(EXTRA_PREVIEW, false) == true
     private lateinit var prefs: Prefs
     private var now by mutableLongStateOf(System.currentTimeMillis())
     private var alarm by mutableStateOf<Long?>(null)
@@ -93,7 +99,7 @@ class BedsideActivity : ComponentActivity() {
         lifecycleScope.launch {
             while (true) {
                 refresh()
-                if (!Bedside.isNight(now) || !Bedside.isCharging(this@BedsideActivity)) { finish(); break }
+                if (!preview && (!Bedside.isNight(now) || !Bedside.isCharging(this@BedsideActivity))) { finish(); break }
                 delay(60_000 - System.currentTimeMillis() % 60_000 + 50)
             }
         }
@@ -145,12 +151,12 @@ class BedsideActivity : ComponentActivity() {
     /** Home button (or opening something else) also counts as leaving for tonight. */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        Bedside.dismissed = true
+        if (!preview) Bedside.dismissed = true
         finish()
     }
 
     private fun leave() {
-        Bedside.dismissed = true
+        if (!preview) Bedside.dismissed = true
         finish()
     }
 

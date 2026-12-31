@@ -59,11 +59,22 @@ class PanelWallpaperService : WallpaperService() {
         fun component(ctx: Context) = ComponentName(ctx, PanelWallpaperService::class.java)
 
         /** Whether Panel's live wallpaper is in use on the home or lock screen. */
-        fun isActive(ctx: Context): Boolean = runCatching {
+        fun isActive(ctx: Context): Boolean = onHome(ctx) || onLockScreen(ctx)
+
+        private fun onHome(ctx: Context) = runCatching {
+            WallpaperManager.getInstance(ctx).wallpaperInfo?.packageName == ctx.packageName
+        }.getOrDefault(false)
+
+        /** Whether the lock screen shows it: set there directly, or shared with the home screen. */
+        fun onLockScreen(ctx: Context): Boolean = runCatching {
             val wm = WallpaperManager.getInstance(ctx)
-            wm.wallpaperInfo?.packageName == ctx.packageName ||
-                (Build.VERSION.SDK_INT >= 34 &&
-                    wm.getWallpaperInfo(WallpaperManager.FLAG_LOCK)?.packageName == ctx.packageName)
+            val ownLockWallpaper = wm.getWallpaperId(WallpaperManager.FLAG_LOCK) >= 0
+            when {
+                !ownLockWallpaper -> onHome(ctx)
+                Build.VERSION.SDK_INT >= 34 ->
+                    wm.getWallpaperInfo(WallpaperManager.FLAG_LOCK)?.packageName == ctx.packageName
+                else -> false // before Android 14 a separate lock wallpaper is always a still picture
+            }
         }.getOrDefault(false)
     }
 
@@ -118,7 +129,7 @@ class PanelWallpaperService : WallpaperService() {
             // Reload whenever the photo changes in Panel (also runs once now).
             scope.launch {
                 CustomWallpaper.version.collect {
-                    photo = CustomWallpaper.load(ctx).first
+                    photo = CustomWallpaper.load(ctx)
                     if (Build.VERSION.SDK_INT >= 27) notifyColorsChanged()
                     draw()
                 }

@@ -83,8 +83,8 @@ of app panel*). It counts launches made through Panel, so no usage-access permis
 
 ### Settings
 
-- **Top section**: *Boxes* (Folio-style tiles), *Glance* (Niagara-style large clock with the
-  date, weather and next events as text), or *Big clock* (iOS lock-screen style, below).
+- **Top section**: *Boxes* (Folio-style tiles) or *Glance* (Niagara-style large clock with the
+  date, weather and next events as text).
 - **Box style**: Glass, Light or Dark. Glass, labels and status-bar icons switch to dark
   text automatically on a light wallpaper (*Text on wallpaper*: Auto / Dark / White to
   override).
@@ -98,7 +98,7 @@ of app panel*). It counts launches made through Panel, so no usage-access permis
   weather pill above it grows (up to the size of the time and date boxes) and shows the
   conditions and place.
 - **Up next calendars**: pick which calendars (e.g. personal and work, but not a shared
-  family one) appear in Up next, Glance and the big clock line. The agenda still shows
+  family one) appear in Up next and Glance. The agenda still shows
   everything unless you turn on *Filter the agenda too*. *Show all-day events in Up next*
   hides things like birthdays and holidays from Up next.
 - Show or hide the Up next box, icon roundness (round by default),
@@ -116,8 +116,8 @@ of app panel*). It counts launches made through Panel, so no usage-access permis
 - **Rename and hide apps** from the long-press menu; hidden apps are listed in Settings.
 - **Double-tap empty space**: torch, Google, Lens, apps, notifications or agenda.
 - **Back up and restore** everything to a file (Settings › Backup).
-- **Rolling clock digits**, **tilt parallax** (your Panel wallpaper shifts, the big clock floats
-  between the photo and its cut-out, light glints across the glass), **live weather** (rain,
+- **Rolling clock digits**, **tilt parallax** (your Panel photo shifts and light
+  glints across the glass), **live weather** (rain,
   snow, fog, storms over the wallpaper), an app panel **cascade**, and a Glance **greeting**.
   All can be turned off in Settings.
 
@@ -189,26 +189,9 @@ with the real one (Settings › *Lock screen*):
   volume panel can choose true "Mute"), so Panel tries a plain mute first and otherwise
   switches Do Not Disturb on and shows ⊖. Tapping again goes back to Ring. Do Not Disturb
   needs *Modes access*, which apps with notification access get automatically.
-- **Battery, Wi-Fi & signal**: a small status row in the time box, under the Glance date,
-  or above the big clock, so you can hide the system status bar on the home screen.
+- **Battery, Wi-Fi & signal**: a small status row in the time box, under the Glance date, so you can hide the system status bar on the home screen.
 - **Glance style**: clock size, weight, font, left or centred, and which details and how
   many events to show.
-
-### Big clock with depth effect
-
-Like the iOS lock screen: a huge clock that the subject of your wallpaper stands in front of.
-
-1. Settings › Big clock & wallpaper › **Choose wallpaper photo** (Android's photo picker, so
-   no storage permission is needed).
-2. Panel cuts out the photo's subject on the phone itself with Google's ML Kit (the model
-   comes from Google Play services; nothing is uploaded).
-3. Set **Top section** to **Big clock**, then adjust the clock's size, height, position,
-   opacity, font and colour until the subject overlaps it the way you like.
-
-Panel draws the photo, then the clock, then the cut-out subject. That's why the effect needs a
-photo chosen inside Panel. It can't read the system wallpaper without broad storage access.
-*Also use as phone wallpaper* puts the same photo on your lock screen, but the lock screen
-clock itself belongs to Android and can't be changed by an app.
 
 ### App sheet & notifications (Niagara-style)
 
@@ -226,7 +209,7 @@ clock itself belongs to Android and can't be changed by an app.
 
 While music is playing, the Up next box gets an **Up next | ♫ Playing** toggle and switches to
 the player by itself: album art, title, artist, previous / play-pause / next. The toggle
-disappears about 10 minutes after the music stops. Glance and Big clock show a one-line player.
+disappears about 10 minutes after the music stops. Glance shows a one-line player.
 
 - **Spotify, no permissions** (default): in Spotify › Settings, turn on **Device broadcast
   status**. Album art comes from Spotify's public web link. Shuffle can't be controlled in this
