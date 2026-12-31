@@ -31,7 +31,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       # Signing key: uses the PANEL_KEYSTORE_BASE64 / PANEL_KEYSTORE_PASSWORD repository secrets
-      # if you add them; otherwise a key is generated once and kept in the Actions cache.
+      # (GitHub deletes caches after a week unused, so the cached key is only a fallback).
       - name: Restore cached signing key
         if: ${{ env.HAS_KEY_SECRET != 'true' }}
         uses: actions/cache@v4
@@ -49,10 +49,10 @@ jobs:
             echo "$KEY_B64" | base64 -d > ~/.panel-signing/panel.keystore
             echo "$KEY_PASS" > ~/.panel-signing/pass
           elif [ ! -f ~/.panel-signing/panel.keystore ]; then
-            openssl rand -hex 16 > ~/.panel-signing/pass
-            keytool -genkeypair -keystore ~/.panel-signing/panel.keystore -alias panel \
-              -keyalg RSA -keysize 2048 -validity 36500 -dname "CN=Panel Launcher" \
-              -storepass "$(cat ~/.panel-signing/pass)" -keypass "$(cat ~/.panel-signing/pass)"
+            # Never make a new key here: Android refuses updates signed with a different key, so
+            # everyone would have to uninstall Panel and lose their layout.
+            echo "::error::No signing key. Add the PANEL_KEYSTORE_BASE64 and PANEL_KEYSTORE_PASSWORD repository secrets."
+            exit 1
           fi
           echo "PANEL_KEYSTORE=$HOME/.panel-signing/panel.keystore" >> "$GITHUB_ENV"
           echo "::add-mask::$(cat ~/.panel-signing/pass)"

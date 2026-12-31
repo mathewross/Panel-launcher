@@ -251,16 +251,15 @@ Installing a stable APK over a newer build keeps your layout.
 
 ## Signing key for updates
 
-CI signs each build with the same key so updates install over the previous version. By
-default that key is generated on the first run and kept in the GitHub Actions cache. If the
-cache is ever cleared (for example after a week with no builds), the next APK will be signed
-with a new key, and you'd need to uninstall Panel before installing it.
-
-To make the key permanent, create a keystore and add two repository secrets
-(Settings › Secrets and variables › Actions):
+Android only installs an update signed with the same key as the version on your phone. Builds
+read the key from two repository secrets (Settings › Secrets and variables › Actions):
 
 - `PANEL_KEYSTORE_BASE64`: the output of `base64 -w0 your.keystore`
 - `PANEL_KEYSTORE_PASSWORD`: its password (the key alias must be `panel`, with the same password)
+
+Keep your own copy of both: GitHub never shows a secret again. Without them, builds fall back to
+a key in the Actions cache, which GitHub deletes after a week without builds. If there is no key
+at all, the build stops instead of making a new one that couldn't update your installed app.
 
 ## Building locally
 
