@@ -178,6 +178,11 @@ private fun Landing(vm: LauncherViewModel, layers: SceneLayers, raining: Boolean
         val start = withFrameNanos { it } - time.longValue
         while (true) withFrameNanos { time.longValue = it - start }
     }
+    val drifts = remember(layers) {
+        com.panel.launcher.data.PhotoFill.drifts(layers.skyline, layers.front.width.toFloat(), layers.front.height.toFloat())
+    }
+    // Worked out once per size, not on every frame.
+    val loose = remember(drifts) { LooseFlakes() }
     Canvas(modifier.fillMaxSize()) {
         val line = layers.skyline
         val n = line.size
@@ -218,27 +223,41 @@ private fun Landing(vm: LauncherViewModel, layers: SceneLayers, raining: Boolean
 
         val snow = vm.snow
         if (snow > 0f) {
-            var i = 0
-            while (i < n) {
-                if (flat(i) <= 0f) { i++; continue }
-                val from = i
-                while (i < n && flat(i) > 0f) i++
-                if (i - from < 4) continue
-                val path = Path().apply {
-                    moveTo(x(from), y(from) + 1.dp.toPx())
-                    for (k in from until i) {
-                        // Thin at both ends of a drift, a little uneven in between.
-                        val ends = minOf(1f, (k - from) / 4f, (i - 1 - k) / 4f)
-                        val lumps = 0.75f + 0.25f * sin(k * 0.55f) * sin(k * 0.21f + 1f)
-                        lineTo(x(k), y(k) - 11.dp.toPx() * snow * flat(k) * ends * lumps)
-                    }
-                    for (k in i - 1 downTo from) lineTo(x(k), y(k) + 2.dp.toPx())
-                    close()
-                }
-                drawPath(path, Color(0xFFF7FAFF).copy(alpha = 0.94f))
+            val deep = 7.dp.toPx() * snow
+            fun bank(d: com.panel.launcher.data.PhotoFill.Drift, over: Float, under: Float) = Path().apply {
+                val last = d.x.size - 1
+                fun px(k: Int) = ox + d.x[k] * s
+                fun top(k: Int) = oy + d.y[k] * s - over * d.depth[k]
+                fun bottom(k: Int) = oy + d.y[k] * s + under * minOf(1f, d.depth[k] * 2f)
+                // Curves through the midpoints, so there are no corners anywhere.
+                moveTo(px(0), top(0))
+                for (k in 1 until last) quadraticBezierTo(px(k), top(k), (px(k) + px(k + 1)) / 2f, (top(k) + top(k + 1)) / 2f)
+                lineTo(px(last), top(last))
+                lineTo(px(last), bottom(last))
+                for (k in last - 1 downTo 1) quadraticBezierTo(px(k), bottom(k), (px(k) + px(k - 1)) / 2f, (bottom(k) + bottom(k - 1)) / 2f)
+                lineTo(px(0), bottom(0))
+                close()
+            }
+            val unit = 7.dp.toPx() / s
+            if (loose.unit != unit) {
+                loose.unit = unit
+                loose.flakes = drifts.map { com.panel.launcher.data.PhotoFill.flakes(it, unit) }
+            }
+            drifts.forEachIndexed { at, d ->
+                drawPath(bank(d, deep, 0.8.dp.toPx() * snow), Color(0xFFF6F9FF).copy(alpha = 0.95f))
+                val f = loose.flakes[at]
+                for (k in f.indices step 4) drawCircle(
+                    Color(0xFFF6F9FF).copy(alpha = (f[k + 3] * snow).coerceIn(0f, 1f)),
+                    f[k + 2] * s, Offset(ox + f[k] * s, oy + f[k + 1] * s),
+                )
             }
         }
     }
+}
+
+private class LooseFlakes {
+    var unit = 0f
+    var flakes: List<FloatArray> = emptyList()
 }
 
 /** Snow resting on top of a rounded bar. Goes before the bar's own background. */

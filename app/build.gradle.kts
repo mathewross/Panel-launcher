@@ -13,7 +13,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 1
-        versionName = "3.2"
+        versionName = "3.2.1"
     }
 
     // CI provides a persistent signing key (see .github/workflows/build.yml) so each new

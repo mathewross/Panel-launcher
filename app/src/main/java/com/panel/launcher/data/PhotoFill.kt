@@ -1,5 +1,10 @@
 package com.panel.launcher.data
 
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.sin
+import kotlin.math.sqrt
+
 /** Plain pixel maths for splitting a photo into layers (no Android classes, so it's easy to test). */
 object PhotoFill {
     /** Grows the covered area of [mask] (0…1, row by row) by [r] pixels, giving 0 or 1. */
@@ -97,6 +102,102 @@ object PhotoFill {
     fun skyline(mask: FloatArray, w: Int, h: Int, n: Int): FloatArray = FloatArray(n) { i ->
         val x = ((i + 0.5f) * w / n).toInt().coerceIn(0, w - 1)
         val y = (0 until h).firstOrNull { mask[it * w + x] > 0.5f }
-        if (y == null) -1f else y / h.toFloat()
+        if (y == null) return@FloatArray -1f
+        // Where the edge really crosses between this pixel and the one above, not just which pixel.
+        val here = mask[y * w + x]
+        val above = if (y > 0) mask[(y - 1) * w + x] else here
+        val part = if (here > above) (here - 0.5f) / (here - above) else 0f
+        (y + 0.5f - part).coerceAtLeast(0f) / h
+    }
+
+    /** A bank of snow: a smooth line to rest on ([y]) and how deep it is there (0…1), at each [x]. */
+    class Drift(val x: FloatArray, val y: FloatArray, val depth: FloatArray)
+
+    /**
+     * Where snow settles along a [skyline], in the units of a [width] x [height] photo. Hair and
+     * pixel steps are smoothed away, and each bank thins out gradually as the outline gets steep.
+     */
+    fun drifts(skyline: FloatArray, width: Float, height: Float): List<Drift> {
+        val step = width / skyline.size
+        val out = mutableListOf<Drift>()
+        var i = 0
+        while (i < skyline.size) {
+            if (skyline[i] < 0f) { i++; continue }
+            // One unbroken stretch: stop where the outline jumps from one person to another.
+            val from = i++
+            while (i < skyline.size && skyline[i] >= 0f && abs(skyline[i] - skyline[i - 1]) * height < step * 5f) i++
+            val n = i - from
+            if (n < 8) continue
+            val y = blur(FloatArray(n) { skyline[from + it] * height }, 3f)
+            val flat = FloatArray(n) { k ->
+                val a = maxOf(0, k - 1)
+                val b = minOf(n - 1, k + 1)
+                val slope = abs(y[b] - y[a]) / ((b - a) * step)
+                val t = ((1.7f - slope) / 1.3f).coerceIn(0f, 1f)
+                val ends = (minOf(k, n - 1 - k) / 7f).coerceIn(0f, 1f)
+                t * t * (3f - 2f * t) * ends
+            }
+            val depth = blur(flat, 2.5f)
+            // Pick out each separate bank.
+            var k = 0
+            while (k < n) {
+                if (depth[k] < 0.03f) { k++; continue }
+                val start = k
+                while (k < n && depth[k] >= 0.03f) k++
+                val size = k - start
+                if (size < 8 || (start until k).maxOf { depth[it] } < 0.3f) continue
+                out += Drift(
+                    FloatArray(size) { (from + start + it + 0.5f) * step },
+                    FloatArray(size) { y[start + it] },
+                    FloatArray(size) {
+                        // Meets the outline at both ends, and is a little uneven in between.
+                        val edge = (minOf(it, size - 1 - it) / 5f).coerceIn(0f, 1f)
+                        val lumps = 0.84f + 0.16f * sin(it * 0.45f) * sin(it * 0.19f + 1f)
+                        // An even layer that only thins near its ends, rather than a peak.
+                        sqrt(depth[start + it]) * edge * (2f - edge) * lumps
+                    },
+                )
+            }
+        }
+        return out
+    }
+
+    /**
+     * Loose flakes caught in the hair under [d]: x, y, radius and strength for
+     * each, in multiples of [unit] from the resting line. Always the same flakes for the same bank.
+     */
+    fun flakes(d: Drift, unit: Float): FloatArray {
+        val random = java.util.Random(d.x.size * 31L + d.x[0].toLong())
+        val each = 10
+        val out = FloatArray(d.x.size * each * 4)
+        var o = 0
+        for (k in d.x.indices) for (j in 0 until each) {
+            val gap = if (k + 1 < d.x.size) d.x[k + 1] - d.x[k] else 0f
+            val t = random.nextFloat()
+            // Mostly close to the snow, thinning out further down.
+            val down = random.nextFloat() * random.nextFloat() * 2f
+            out[o++] = d.x[k] + gap * t
+            out[o++] = d.y[k] + down * unit * d.depth[k]
+            out[o++] = (0.06f + 0.11f * random.nextFloat()) * unit
+            out[o++] = d.depth[k] * (1f - down / 2.2f).coerceIn(0f, 1f) * 0.85f
+        }
+        return out
+    }
+
+    /** Gaussian smoothing that doesn't pull the ends in. */
+    private fun blur(v: FloatArray, sigma: Float): FloatArray {
+        val r = (sigma * 3f).toInt()
+        return FloatArray(v.size) { i ->
+            var sum = 0f
+            var total = 0f
+            // The same reach on both sides, so a slope keeps its height right up to the end.
+            val reach = minOf(r, i, v.size - 1 - i)
+            for (d in -reach..reach) {
+                val w = exp(-d * d / (2f * sigma * sigma))
+                sum += v[i + d] * w
+                total += w
+            }
+            sum / total
+        }
     }
 }
